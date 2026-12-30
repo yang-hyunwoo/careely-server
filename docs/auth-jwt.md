@@ -1,0 +1,57 @@
+# AUTH JWT / JWKS 계약
+
+> 후속 설계입니다. 초기 설정의 Auth는 실행 모듈만 구성되어 있습니다. 아래 API, 설정과 운영 절차는 인증 기능과 관련 실행 구성이 구현된 환경에 적용합니다.
+
+AUTH는 RS256으로 Access 및 Refresh JWT를 발급한다. 로그인·재발급 API는 `JwtTokenService`를 통해 토큰을 발급한다.
+
+| 항목 | 값 |
+|---|---|
+| JWKS | `GET /api/auth/.well-known/jwks.json` (인증 불필요) |
+| 서명 알고리즘 | `RS256` |
+| 헤더 | `kid`: 활성 공개키 식별자 |
+| `iss` | `careely-auth` (환경별 `AUTH_JWT_ISSUER`) |
+| Access `aud` | `careely-api` (환경별 `AUTH_JWT_ACCESS_AUDIENCE`) |
+| Refresh `aud` | `careely-auth` (환경별 `AUTH_JWT_REFRESH_AUDIENCE`) |
+| `sub` | Auth `users.id`의 UUID 문자열 |
+| `role` | `USER` 또는 `ADMIN` |
+| `token_use` | `access` 또는 `refresh` |
+| `auth_version` | 계정의 인증 버전. 신규 계정은 0 |
+| 만료 | Access 15분, Refresh 14일. `exp` 필수 |
+
+검증 시 `kid`로 JWKS의 공개키를 고르고 RS256 서명, `iss`, 해당 토큰 용도의 `aud`, `token_use`, `sub`, `role`, `auth_version`, `exp`를 확인한다. Access만 API 요청에 허용한다. Refresh는 AUTH의 재발급 경로에서만 사용한다.
+
+AUTH의 로그인·재발급은 `ACTIVE` 계정만 허용한다. Refresh 토큰은 해시만 DB에 저장하고 최초 사용 때 소비 처리하여 재사용을 차단한다. 재발급과 AUTH 보호 API는 현재 계정 상태·역할·`auth_version`을 다시 조회한다. 다른 서비스의 Access JWT 검증에는 아직 계정 상태·`auth_version`의 실시간 조회가 연결되지 않아 기존 Access 토큰은 만료 전까지 다른 서비스에서 통과할 수 있다. 공통 Security/Gateway 연동이 필요하다.
+
+앱·웹 비밀번호 로그인은 계정 조회 전에 정규화한 이메일별 시도를 Redis Lua로 원자적으로 집계한다. 기본값은 5분 동안 10회 허용, 11번째부터 5분 차단이며 성공한 로그인도 시도 횟수에 포함한다. 한도 초과는 `429 LOGIN_RATE_LIMITED`와 `Retry-After` 초 단위 헤더를 반환한다. Redis를 사용할 수 없으면 로그인은 `503 LOGIN_LIMIT_UNAVAILABLE`로 중단한다. Redis 키에는 이메일 원문 대신 SHA-256 지문을 사용한다. `AUTH_LOGIN_LIMIT_MAX_ATTEMPTS`, `AUTH_LOGIN_LIMIT_WINDOW`, `AUTH_LOGIN_LIMIT_COOLDOWN`, `AUTH_LOGIN_LIMIT_KEY_PREFIX`로 정책을 조정한다. 운영에서는 `AUTH_REDIS_HOST`, `AUTH_REDIS_PORT`, 필요 시 `AUTH_REDIS_PASSWORD`를 설정하며 TLS 사용 여부는 `AUTH_REDIS_SSL_ENABLED`로 지정한다.
+
+회원가입은 필수 `AGE_14_CONFIRMATION`, `TERMS`, `PRIVACY` 동의와 선택 `MARKETING` 동의를 Auth DB에 기록한다. 같은 트랜잭션에서 `MemberProfileCreationRequested` outbox 이벤트를 저장한다. 응답 `202`의 `memberProfileStatus=PENDING`은 응답 시점에 Auth 계정만 생성됐음을 뜻한다. AUTH는 미발행 이벤트를 Kafka `member-profile-creation-requested` 토픽으로 전송하고 broker 확인 후 발행 완료로 표시한다. Member는 이벤트의 `userId`로 프로필을 생성하며 중복 전송은 단일 프로필로 처리한다. Kafka 전송 실패 시 outbox 행은 미발행으로 남아 재시도한다. 운영 토픽은 배포 전에 생성해야 한다.
+
+Refresh 토큰은 1회만 사용한다. 이미 사용한 유효한 Refresh 토큰의 재사용을 감지하면 해당 계정의 남은 Refresh 세션을 폐기하고 `auth_version`을 증가시킨다. Auth의 Access 검증은 이전 버전을 거부하며 재로그인이 필요하다. 다른 서비스의 Access 검증에 계정 상태·버전 확인을 연동하는 작업은 별도다.
+
+필수 동의 문서 버전은 `AUTH_AGE_CONFIRMATION_VERSION`, `AUTH_TERMS_VERSION`, `AUTH_PRIVACY_VERSION`으로 설정한다. 하나라도 비어 있으면 가입 API는 503을 반환하고 계정을 만들지 않는다. 클라이언트가 보낸 필수 동의 버전은 설정값과 일치해야 한다.
+
+| 경로 | 인증/토큰 전달 |
+|---|---|
+| `GET /api/auth/.well-known/jwks.json` | 공개 |
+| `POST /api/auth/register` | 공개, 필수 동의 버전 설정 필요 |
+| `POST /api/auth/app/login`, `POST /api/auth/app/refresh` | 공개, 앱 Refresh JWT는 요청 본문 |
+| `GET /api/auth/csrf` | 공개, 웹 CSRF 토큰과 HttpOnly CSRF 쿠키 발급 |
+| `POST /api/auth/web/login`, `POST /api/auth/web/refresh` | 공개, CSRF 헤더·쿠키 필수. Refresh JWT는 HttpOnly 쿠키 |
+| `GET /api/auth/me` | Access Bearer JWT 필요 |
+
+웹은 `/api/auth/csrf` 응답의 토큰을 `X-XSRF-TOKEN` 헤더에 보내고 CSRF 쿠키를 함께 전송한다. 웹 로그인·재발급 응답 본문에는 Access JWT만 담고 Refresh JWT는 쿠키로만 제공한다. 앱 경로는 쿠키를 사용하지 않는다.
+
+## 키 설정
+
+서버 시작 전에 다음 환경변수를 비밀 관리 시스템에서 제공한다. 키를 저장소나 로그에 기록하지 않는다.
+
+- `AUTH_JWT_ACTIVE_KID`: 활성 키 ID. 예: `careely-auth-2026-01`.
+- `AUTH_JWT_PRIVATE_KEY_BASE64`: 로컬 개발용. 활성 RSA 개인키의 PKCS#8 DER 바이트를 Base64로 인코딩한 값.
+- `AUTH_JWT_PRIVATE_KEY_FILE`: 운영용. 같은 Base64 텍스트를 담은 Docker secret 파일 경로.
+- `AUTH_JWT_PUBLIC_JWKS_JSON`: 활성 키와 검증 기간이 남은 이전 키의 **공개키만** 담은 JWKS JSON. 각 키에 `kty=RSA`, `alg=RS256`, 고유한 `kid`, 2048비트 이상의 `n`, `e`를 제공한다.
+
+활성 개인키와 JWKS의 같은 `kid` 공개키가 일치하지 않거나 키 설정이 빠지면 서버 시작이 실패한다. 교체 시 새 공개키를 JWKS에 추가하고 활성 `kid`·개인키를 바꾼다. 이전 키로 서명된 토큰의 최장 수명이 지난 뒤 이전 공개키를 제거한다.
+
+인증 실행 스크립트를 도입한 뒤에는 `scripts/New-LocalAuthJwtKeys.ps1`로 Git에서 제외되는 `.env.auth.local`을 생성하고, `scripts/Start-LocalAuth.ps1`로 호스트에서 Auth를 실행한다. 개발 Compose를 도입한 뒤에는 `.env`와 `.env.auth.local`을 `--env-file`로 전달한다. 운영 Compose에서는 비밀 관리 시스템이 `AUTH_JWT_ACTIVE_KID`, `AUTH_JWT_PUBLIC_JWKS_JSON`과 개인키 파일 경로를 제공한다. 개인키 파일 내용은 환경변수로 전달하지 않는다.
+
+`AUTH_OPENAPI_ENABLED=true`인 환경에서 `/v3/api-docs`와 `/scalar`를 연다. 기본값은 `false`이며 운영 환경에서 문서 노출 여부를 별도로 결정한다.
