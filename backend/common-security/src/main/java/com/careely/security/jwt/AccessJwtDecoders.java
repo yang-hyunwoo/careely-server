@@ -13,7 +13,6 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * Auth 공개키와 Careely Access JWT 계약을 사용하는 디코더를 제공한다.
@@ -81,8 +80,9 @@ public final class AccessJwtDecoders {
             return false;
         }
         try {
-            return UUID.fromString(subject).toString().equals(subject);
-        } catch (IllegalArgumentException exception) {
+            long userId = Long.parseLong(subject);
+            return userId > 0 && Long.toString(userId).equals(subject);
+        } catch (NumberFormatException exception) {
             return false;
         }
     }

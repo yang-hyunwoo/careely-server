@@ -22,6 +22,15 @@ Gateway는 서비스별 API 경로를 라우팅합니다. 각 서비스에는 �
 
 **Auth**
 
+Auth 회원가입·로그인을 실행하려면 PostgreSQL, Redis, Kafka를 준비합니다. PostgreSQL에 Auth DB를 생성하고 아래 환경변수를 환경에 맞게 설정합니다. Auth 시작 시 Flyway가 테이블을 생성합니다.
+
+| 용도 | 설정 |
+| --- | --- |
+| Auth PostgreSQL | `AUTH_DB_URL` (기본값 `jdbc:postgresql://localhost:5432/careely_auth`), `AUTH_DB_USERNAME` (기본값 `careely_auth`), `AUTH_DB_PASSWORD` |
+| 로그인 제한 Redis | `AUTH_REDIS_HOST`, `AUTH_REDIS_PORT`, 필요 시 `AUTH_REDIS_PASSWORD`, `AUTH_REDIS_SSL_ENABLED` |
+| Member 이벤트 Kafka | `AUTH_KAFKA_BOOTSTRAP_SERVERS` (기본값 `localhost:9092`). `member-profile-creation-requested` 토픽을 준비합니다. |
+| 회원가입 필수 동의 문서 버전 | `AUTH_AGE_CONFIRMATION_VERSION`, `AUTH_TERMS_VERSION`, `AUTH_PRIVACY_VERSION` |
+
 Auth를 시작하기 전에 활성 키 ID(`AUTH_JWT_ACTIVE_KID`), 공개키만 담은 JWKS JSON(`AUTH_JWT_PUBLIC_JWKS_JSON`), 같은 키 ID에 대응하는 RSA 개인키를 설정합니다. 개인키는 PKCS#8 DER 바이트를 Base64로 인코딩한 값입니다. 키 설정이 없거나 활성 키 쌍이 일치하지 않으면 시작이 실패합니다.
 
 로컬 개발에서는 저장소 루트의 PowerShell 7에서 다음 명령을 실행합니다. 개발용 키를 생성하고 현재 PowerShell 세션의 환경변수에 설정합니다.

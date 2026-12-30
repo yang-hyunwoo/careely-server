@@ -52,6 +52,9 @@
 
 ### Transaction & Data Access
 
+- 새 도메인 엔티티의 PK와 이를 참조하는 서비스 내부·서비스 간 ID는 PostgreSQL `BIGINT`, Java `Long`을 사용한다.
+- 공유 계약의 엔티티 ID는 같은 타입을 유지한다. 문자열이 필요한 JWT `sub`에는 양수 ID의 정규 10진수 문자열을 사용한다. 요청 ID, 이벤트 ID, 토큰 식별자는 각 계약을 따른다.
+
 - 기본 CRUD와 단순 조회는 Spring Data JPA를 사용한다. 동적 조건, 복잡한 조인이나 집계가 필요한 조회는 Querydsl을 사용한다. 새 기능에 JDBC가 필요한 경우 이유를 설명하고 사용자와 먼저 확인한다.
 - Spring Data JPA Repository와 Querydsl 조회 인터페이스는 `repository`에 둔다. Querydsl 구현과 조회 결과 Row는 `repository.querydsl`에 둔다. 패키지 선언과 실제 경로는 `docs/backend-package-structure.md`의 규칙에 맞춘다.
 - 트랜잭션 경계는 비즈니스 작업 단위와 프로젝트의 계층별 책임에 맞게 설정한다.

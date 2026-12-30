@@ -1,10 +1,11 @@
 package com.careely.auth.token;
 
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Date;
-import java.util.UUID;
 
 import com.careely.auth.config.JwtProperties;
 import com.nimbusds.jose.JOSEException;
@@ -18,6 +19,8 @@ import com.nimbusds.jwt.SignedJWT;
  * 서버 내부에서 Access와 Refresh JWT를 발급한다.
  */
 public final class JwtTokenService {
+
+    private static final SecureRandom TOKEN_IDS = new SecureRandom();
 
     private final JwtKeyRing keyRing;
     private final JwtProperties properties;
@@ -39,35 +42,42 @@ public final class JwtTokenService {
         }
     }
 
-    public String createAccessToken(UUID subject, AuthRole role, int authVersion) {
+    public String createAccessToken(long subject, AuthRole role, int authVersion) {
         return createToken(subject, role, authVersion, TokenUse.ACCESS,
-                properties.accessAudience(), properties.accessTtl());
+                properties.accessAudience(), clock.instant(), properties.accessTtl());
     }
 
-    public String createRefreshToken(UUID subject, AuthRole role, int authVersion) {
-        return createToken(subject, role, authVersion, TokenUse.REFRESH,
-                properties.refreshAudience(), properties.refreshTtl());
+    public String createRefreshToken(long subject, AuthRole role, int authVersion) {
+        return issueRefreshToken(subject, role, authVersion).value();
+    }
+
+    public IssuedRefreshToken issueRefreshToken(long subject, AuthRole role, int authVersion) {
+        Instant issuedAt = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+        Duration ttl = properties.refreshTtl();
+        String value = createToken(subject, role, authVersion, TokenUse.REFRESH,
+                properties.refreshAudience(), issuedAt, ttl);
+        return new IssuedRefreshToken(value, issuedAt, issuedAt.plus(ttl).truncatedTo(ChronoUnit.SECONDS));
     }
 
     private String createToken(
-            UUID subject,
+            long subject,
             AuthRole role,
             int authVersion,
             TokenUse use,
             String audience,
+            Instant issuedAt,
             Duration ttl
     ) {
-        if (subject == null || role == null || authVersion < 0) {
+        if (subject < 1 || role == null || authVersion < 0) {
             throw new IllegalArgumentException("JWT subject, role and auth version are required");
         }
-        Instant issuedAt = clock.instant();
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .issuer(properties.issuer())
                 .audience(audience)
-                .subject(subject.toString())
+                .subject(Long.toString(subject))
                 .issueTime(Date.from(issuedAt))
                 .expirationTime(Date.from(issuedAt.plus(ttl)))
-                .jwtID(UUID.randomUUID().toString())
+                .jwtID(Long.toString(TOKEN_IDS.nextLong(1, Long.MAX_VALUE)))
                 .claim("role", role.name())
                 .claim("auth_version", authVersion)
                 .claim("token_use", use.claimValue())
@@ -79,6 +89,16 @@ public final class JwtTokenService {
             return jwt.serialize();
         } catch (JOSEException exception) {
             throw new IllegalStateException("JWT signing failed", exception);
+        }
+    }
+
+    /**
+     * 발급한 Refresh JWT와 토큰에 기록된 세션 시각을 전달한다.
+     */
+    public record IssuedRefreshToken(String value, Instant issuedAt, Instant expiresAt) {
+        @Override
+        public String toString() {
+            return "IssuedRefreshToken[REDACTED]";
         }
     }
 }

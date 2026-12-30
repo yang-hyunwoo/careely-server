@@ -1,6 +1,6 @@
 # Careely MSA·ERD 설계 v0.1
 
-기준: Spring Boot MSA, Next.js 웹, React Native Android 앱, Spring AI, PostgreSQL, Redis, Kafka. 각 서비스가 PostgreSQL 스키마와 쓰기 권한을 따로 소유하고 다른 서비스의 테이블을 직접 조회하지 않는다. Redis는 만료 가능한 임시 상태와 캐시, Kafka는 서비스 간 비동기 이벤트에 사용한다. 표의 `UUID`는 예시 식별자 타입이며 구현 전에 통일한다.
+기준: Spring Boot MSA, Next.js 웹, React Native Android 앱, Spring AI, PostgreSQL, Redis, Kafka. 각 서비스가 PostgreSQL 스키마와 쓰기 권한을 따로 소유하고 다른 서비스의 테이블을 직접 조회하지 않는다. Redis는 만료 가능한 임시 상태와 캐시, Kafka는 서비스 간 비동기 이벤트에 사용한다. 표의 영속 식별자 타입은 `BIGINT`로 통일한다.
 
 Git 저장소는 서버, 프론트, 관리자 웹의 3개로 분리한다. 서버 저장소의 `docs/`에 이 기획·ERD와 웹·앱 화면 설계 PDF의 최신본을 한 벌만 보관한다. 프론트 저장소에는 Next.js 사용자 웹과 React Native Android 앱을, 관리자 저장소에는 별도 Next.js 관리자 웹을 둔다. 프론트·관리자 README는 서버 저장소의 문서 링크와 각 앱의 구현 안내를 제공하며 설계 원본을 중복 복사하지 않는다.
 
@@ -57,7 +57,7 @@ Mermaid는 개념 관계를 보여준다. 서비스 경계를 넘는 관계는 �
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
+| id | BIGINT | PK |
 | email | VARCHAR(254) | UNIQUE, NOT NULL. 이메일 아이디의 정규화 값, 입력 최대 254자 |
 | password_hash | VARCHAR(255) | NOT NULL. 비밀번호 원문 저장 금지 |
 | role | VARCHAR(20) | USER, ADMIN. 공지 작성·숨김 권한 확인 |
@@ -75,8 +75,8 @@ Mermaid는 개념 관계를 보여준다. 서비스 경계를 넘는 관계는 �
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| user_id | UUID | FK → users.id |
+| id | BIGINT | PK |
+| user_id | BIGINT | FK → users.id |
 | token_hash | VARCHAR(255) | 일회용 재설정 토큰의 해시. 원문 저장 금지 |
 | expires_at | TIMESTAMPTZ | 발급 후 15분 만료 |
 | used_at, created_at | TIMESTAMPTZ | 사용·발급 시각 |
@@ -87,8 +87,8 @@ Mermaid는 개념 관계를 보여준다. 서비스 경계를 넘는 관계는 �
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| user_id | UUID | FK → users.id |
+| id | BIGINT | PK |
+| user_id | BIGINT | FK → users.id |
 | consent_type | VARCHAR(40) | AGE_14_CONFIRMATION, TERMS, PRIVACY, MARKETING. 연령 확인은 자기 확인이며 생년월일은 받지 않음 |
 | document_version | VARCHAR(30) | 동의한 문서 버전 |
 | agreed | BOOLEAN | NOT NULL |
@@ -98,8 +98,8 @@ Mermaid는 개념 관계를 보여준다. 서비스 경계를 넘는 관계는 �
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| user_id | UUID | FK → users.id |
+| id | BIGINT | PK |
+| user_id | BIGINT | FK → users.id |
 | provider | VARCHAR(30) | OCTOMO |
 | provider_request_id | VARCHAR(128) | 제공사 요청 식별자, NULL 허용 |
 | purpose | VARCHAR(20) | FIRST_INTERVIEW, PHONE_CHANGE |
@@ -119,7 +119,7 @@ Mermaid는 개념 관계를 보여준다. 서비스 경계를 넘는 관계는 �
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| user_id | UUID | PK. Auth 사용자 ID의 논리 참조, 서비스 간 DB FK 없음 |
+| user_id | BIGINT | PK. Auth 사용자 ID의 논리 참조, 서비스 간 DB FK 없음 |
 | display_name | VARCHAR(20) | 선택 프로필 이름 |
 | account_status | VARCHAR(20) | ACTIVE, SUSPENDED, DELETING, DELETED. 회원 생명주기의 기준 |
 | created_at, updated_at | TIMESTAMPTZ | 시각 |
@@ -134,11 +134,11 @@ Mermaid는 개념 관계를 보여준다. 서비스 경계를 넘는 관계는 �
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| user_id | UUID | NOT NULL. Auth 서비스의 사용자 ID |
+| id | BIGINT | PK |
+| user_id | BIGINT | NOT NULL. Auth 서비스의 사용자 ID |
 | title | VARCHAR(120) | 사용자가 구분할 제목 |
 | status | VARCHAR(20) | ACTIVE, ARCHIVED, DELETING. 보관·삭제 중인 항목은 새 면접 선택과 사용 예약에서 제외 |
-| current_version_id | UUID | NULL 허용. 현재 면접에 사용할 승인 버전 ID. 같은 이력서에 속한 버전인지 서비스에서 검증 |
+| current_version_id | BIGINT | NULL 허용. 현재 면접에 사용할 승인 버전 ID. 같은 이력서에 속한 버전인지 서비스에서 검증 |
 | created_at, updated_at | TIMESTAMPTZ | NOT NULL |
 
 한 사용자에게 여러 `resumes`를 허용한다. 목록은 `user_id`, `status`, `updated_at DESC` 순으로 조회하며 제목, 현재 버전, 수정일, 사용한 면접 수를 표시한다. 이력서별 수정·새 버전 저장·보관·삭제 기능을 제공한다. 같은 제목도 허용하고 ID로 구분한다. 새 이력서 등록은 목록의 `이력서 추가`에서 시작한다.
@@ -147,8 +147,8 @@ Mermaid는 개념 관계를 보여준다. 서비스 경계를 넘는 관계는 �
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| resume_id | UUID | FK → resumes.id |
+| id | BIGINT | PK |
+| resume_id | BIGINT | FK → resumes.id |
 | version_no | INTEGER | `(resume_id, version_no)` UNIQUE |
 | approved_text_ciphertext | TEXT | NOT NULL. 사용자가 확인한 면접용 텍스트를 암호화해 저장 |
 | created_at | TIMESTAMPTZ | NOT NULL |
@@ -161,10 +161,10 @@ Mermaid는 개념 관계를 보여준다. 서비스 경계를 넘는 관계는 �
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| resume_id | UUID | FK → resumes.id |
-| resume_version_id | UUID | FK → resume_versions.id |
-| interview_session_id | UUID | Interview의 세션 ID. `(interview_session_id)` UNIQUE, 서비스 간 DB FK 없음 |
+| id | BIGINT | PK |
+| resume_id | BIGINT | FK → resumes.id |
+| resume_version_id | BIGINT | FK → resume_versions.id |
+| interview_session_id | BIGINT | Interview의 세션 ID. `(interview_session_id)` UNIQUE, 서비스 간 DB FK 없음 |
 | status | VARCHAR(20) | ACTIVE, RELEASED |
 | created_at, released_at | TIMESTAMPTZ | 생성·해제 시각 |
 
@@ -174,8 +174,8 @@ Interview는 세션 ID를 확정한 후 질문 생성 전에 Resume에 사용 �
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| resume_version_id | UUID | FK → resume_versions.id. 승인된 버전 기준으로만 추출 |
+| id | BIGINT | PK |
+| resume_version_id | BIGINT | FK → resume_versions.id. 승인된 버전 기준으로만 추출 |
 | kind | VARCHAR(20) | PROJECT, WORK, ACTIVITY. 프로젝트가 없을 때도 경험을 다룰 수 있게 함 |
 | title_ciphertext | TEXT | 프로젝트·경험 제목. 민감 내용이 섞일 수 있어 암호화 |
 | role_ciphertext | TEXT | 본인 역할. 근거가 없으면 비워 둠 |
@@ -196,8 +196,8 @@ Interview는 세션 ID를 확정한 후 질문 생성 전에 Resume에 사용 �
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| user_id, resume_version_id | UUID | 소유권·버전 확인용 |
+| id | BIGINT | PK |
+| user_id, resume_version_id | BIGINT | 소유권·버전 확인용 |
 | target_role | VARCHAR(160) | 필수. 관련성 평가 기준 |
 | job_posting_digest | VARCHAR(128) | 선택 공고의 서버 계산 해시. 공고 원문을 캐시 키에 넣지 않음 |
 | selected_experience_ids | JSONB | AI가 추천한 ID 0~3개. 사용자 수정 전 초안 |
@@ -229,9 +229,9 @@ Interview는 세션 ID를 확정한 후 질문 생성 전에 Resume에 사용 �
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| user_id | UUID | NOT NULL. Auth 서비스 사용자 ID |
-| resume_version_id | UUID | NULL 허용. 선택한 경우 FK → resume_versions.id, 미선택 면접은 NULL |
+| id | BIGINT | PK |
+| user_id | BIGINT | NOT NULL. Auth 서비스 사용자 ID |
+| resume_version_id | BIGINT | NULL 허용. 선택한 경우 FK → resume_versions.id, 미선택 면접은 NULL |
 | target_company | VARCHAR(160) | 선택 입력 |
 | target_role | VARCHAR(160) | 필수 입력 |
 | job_posting_text_ciphertext | TEXT | 선택 입력 공고 본문 |
@@ -242,7 +242,7 @@ Interview는 세션 ID를 확정한 후 질문 생성 전에 Resume에 사용 �
 | base_question_count | SMALLINT | 기본 질문 수 5개. 꼬리질문은 답변에 따라 0~5개 생성 |
 | total_question_count | SMALLINT | 실제 생성된 질문 수. 진행 중 5~10, 완료 시 확정. 기본 질문과 꼬리질문 합계 |
 | question_set_mode | VARCHAR(20) | NEW 또는 REUSE. 기본값 NEW |
-| source_session_id | UUID | NULL 허용. REUSE일 때 본인 완료 세션 ID 참조 |
+| source_session_id | BIGINT | NULL 허용. REUSE일 때 본인 완료 세션 ID 참조 |
 | selected_experience_ids | JSONB | 선택한 경험 ID 최대 3개. 이력서 없이 진행하면 빈 배열 |
 | selection_context_ciphertext | TEXT | 질문 생성에 사용한 승인 경험의 요약 스냅샷. 이력서 삭제 시 제거 |
 | answer_time_limit_seconds | SMALLINT | 60, 120, 180 중 선택. 기본 120. 기본·꼬리질문에 공통 적용 |
@@ -293,13 +293,13 @@ OpenAI의 크레딧·사용 한도 오류는 일시적인 요청 속도 제한�
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| session_id | UUID | FK → interview_sessions.id |
-| parent_turn_id | UUID | FK → interview_turns.id, 기본 질문은 NULL |
+| id | BIGINT | PK |
+| session_id | BIGINT | FK → interview_sessions.id |
+| parent_turn_id | BIGINT | FK → interview_turns.id, 기본 질문은 NULL |
 | kind | VARCHAR(20) | BASE, FOLLOW_UP |
 | sequence_no | SMALLINT | 세션 내 표시 순서. `(session_id, sequence_no)` UNIQUE |
 | question_category | VARCHAR(20) | EXPERIENCE, ROLE_TECH, SITUATIONAL. 기본 질문의 배분 검증용 |
-| related_experience_id | UUID | NULL 허용. 근거 경험 ID, 삭제 시 NULL. 직무·상황 질문은 NULL |
+| related_experience_id | BIGINT | NULL 허용. 근거 경험 ID, 삭제 시 NULL. 직무·상황 질문은 NULL |
 | question_text | TEXT | NOT NULL |
 | answer_text_ciphertext | TEXT | 답변 확정 시 저장. 음성은 사용자가 수정한 전사 텍스트 |
 | answer_mode | VARCHAR(20) | TEXT, VOICE |
@@ -315,8 +315,8 @@ OpenAI의 크레딧·사용 한도 오류는 일시적인 요청 속도 제한�
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| turn_id | UUID | FK → interview_turns.id, UNIQUE |
+| id | BIGINT | PK |
+| turn_id | BIGINT | FK → interview_turns.id, UNIQUE |
 | strengths | JSONB | 강점 항목. 문장 목록 |
 | improvements | JSONB | 보완점 항목 |
 | evidence | JSONB | 실제 답변의 근거 문장·설명 |
@@ -328,8 +328,8 @@ OpenAI의 크레딧·사용 한도 오류는 일시적인 요청 속도 제한�
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| session_id | UUID | FK → interview_sessions.id, UNIQUE |
+| id | BIGINT | PK |
+| session_id | BIGINT | FK → interview_sessions.id, UNIQUE |
 | overall_strengths | JSONB | 전체 강점 |
 | priority_improvements | JSONB | 우선 개선점 |
 | next_practice | JSONB | 다음 연습 제안 |
@@ -340,7 +340,7 @@ OpenAI의 크레딧·사용 한도 오류는 일시적인 요청 속도 제한�
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
+| id | BIGINT | PK |
 | subject_type | VARCHAR(10) | USER, PHONE |
 | subject_key | VARCHAR(128) | USER는 user_id 문자열, PHONE은 verified_phone_key |
 | usage_date | DATE | Asia/Seoul 기준 날짜 |
@@ -353,9 +353,9 @@ OpenAI의 크레딧·사용 한도 오류는 일시적인 요청 속도 제한�
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| counter_id | UUID | FK → quota_counters.id |
-| session_id | UUID | FK → interview_sessions.id |
+| id | BIGINT | PK |
+| counter_id | BIGINT | FK → quota_counters.id |
+| session_id | BIGINT | FK → interview_sessions.id |
 | status | VARCHAR(20) | RESERVED, CONSUMED, RELEASED |
 | created_at, finalized_at | TIMESTAMPTZ | 시각 |
 
@@ -365,7 +365,7 @@ AI 면접 세션에만 USER·PHONE 사용 기록을 각각 1건씩 둔다. TEMPL
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
+| id | BIGINT | PK |
 | subject_type, subject_key | VARCHAR(10), VARCHAR(128) | USER 또는 PHONE. 실제 면접 한도와 같은 식별 기준 |
 | usage_date | DATE | Asia/Seoul 기준 날짜 |
 | used_count | SMALLINT | 새로운 AI 경험 추천 미리보기 성공 횟수. 초기 상한 3 |
@@ -381,10 +381,10 @@ AI 면접 세션에만 USER·PHONE 사용 기록을 각각 1건씩 둔다. TEMPL
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
+| id | BIGINT | PK |
 | operation_key | VARCHAR(128) | 같은 세션·단계의 논리 작업을 식별해 중복 호출 방지 |
 | attempt_no | SMALLINT | 논리 작업 안의 실제 호출 차수 |
-| session_id, turn_id | UUID | Interview 서비스 참조 ID. 외래키 없음 |
+| session_id, turn_id | BIGINT | Interview 서비스 참조 ID. 외래키 없음 |
 | task_type | VARCHAR(30) | QUESTIONS, TURN_FEEDBACK, FOLLOW_UP, SUMMARY, TRANSCRIPTION |
 | status | VARCHAR(20) | PENDING, SUCCEEDED, FAILED |
 | provider, model_name | VARCHAR(80) | OPENAI, OLLAMA 및 실제 모델명. 비용·품질 분석용 |
@@ -410,7 +410,7 @@ AI 면접 세션에만 USER·PHONE 사용 기록을 각각 1건씩 둔다. TEMPL
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| user_id | UUID | PK. Auth 서비스 사용자 ID |
+| user_id | BIGINT | PK. Auth 서비스 사용자 ID |
 | nickname | VARCHAR(20) | UNIQUE, NOT NULL. 게시글·댓글에 표시할 이름, 2~20자 |
 | created_at, updated_at | TIMESTAMPTZ | 시각 |
 
@@ -420,8 +420,8 @@ AI 면접 세션에만 USER·PHONE 사용 기록을 각각 1건씩 둔다. TEMPL
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| author_user_id | UUID | 관리자 사용자 ID. Auth 서비스 참조값 |
+| id | BIGINT | PK |
+| author_user_id | BIGINT | 관리자 사용자 ID. Auth 서비스 참조값 |
 | title | VARCHAR(200) | NOT NULL. 최대 200자 |
 | summary | VARCHAR(300) | 목록 카드에 표시할 짧은 설명, 최대 300자 |
 | body | TEXT | NOT NULL. 운영 입력 최대 20,000자 |
@@ -435,8 +435,8 @@ AI 면접 세션에만 USER·PHONE 사용 기록을 각각 1건씩 둔다. TEMPL
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| notice_id | UUID | FK → notice_posts.id |
-| user_id | UUID | Auth 서비스 사용자 ID |
+| notice_id | BIGINT | FK → notice_posts.id |
+| user_id | BIGINT | Auth 서비스 사용자 ID |
 | read_at | TIMESTAMPTZ | 읽은 시각 |
 
 `(notice_id, user_id)`를 PK 또는 UNIQUE로 둔다. 공지 읽음 표시가 필요하지 않으면 이 테이블은 만들지 않는다.
@@ -445,9 +445,9 @@ AI 면접 세션에만 USER·PHONE 사용 기록을 각각 1건씩 둔다. TEMPL
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| author_user_id | UUID | Auth 서비스 사용자 ID |
-| source_turn_id | UUID | 선택. Interview 서비스 질문 ID. 공개 API에 노출하지 않음 |
+| id | BIGINT | PK |
+| author_user_id | BIGINT | Auth 서비스 사용자 ID |
+| source_turn_id | BIGINT | 선택. Interview 서비스 질문 ID. 공개 API에 노출하지 않음 |
 | title | VARCHAR(200) | NOT NULL. 최대 200자 |
 | category | VARCHAR(40) | BACKEND, FRONTEND, COMMON 등 목록 필터용 분류 |
 | question_text | TEXT | 사용자가 게시 전 확인·수정한 공개 질문, 최대 2,000자 |
@@ -466,9 +466,9 @@ AI 면접 세션에만 USER·PHONE 사용 기록을 각각 1건씩 둔다. TEMPL
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| post_id | UUID | FK → question_posts.id |
-| author_user_id | UUID | Auth 서비스 사용자 ID |
+| id | BIGINT | PK |
+| post_id | BIGINT | FK → question_posts.id |
+| author_user_id | BIGINT | Auth 서비스 사용자 ID |
 | body | TEXT | 답변 예시, 개선 의견 등. 최대 2,000자 |
 | status | VARCHAR(20) | PUBLISHED, HIDDEN, DELETED |
 | created_at, updated_at | TIMESTAMPTZ | 시각 |
@@ -477,10 +477,10 @@ AI 면접 세션에만 USER·PHONE 사용 기록을 각각 1건씩 둔다. TEMPL
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| reporter_user_id | UUID | Auth 서비스 사용자 ID |
+| id | BIGINT | PK |
+| reporter_user_id | BIGINT | Auth 서비스 사용자 ID |
 | target_type | VARCHAR(20) | POST, COMMENT |
-| target_id | UUID | 대상 ID. 타입별 존재 여부는 서비스에서 검증 |
+| target_id | BIGINT | 대상 ID. 타입별 존재 여부는 서비스에서 검증 |
 | reason | VARCHAR(40) | 개인정보 노출, 스팸, 부적절한 내용 등 |
 | status | VARCHAR(20) | OPEN, REVIEWED, DISMISSED |
 | created_at, reviewed_at | TIMESTAMPTZ | 시각 |
@@ -491,10 +491,10 @@ AI 면접 세션에만 USER·PHONE 사용 기록을 각각 1건씩 둔다. TEMPL
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK |
-| actor_user_id | UUID | Auth의 ADMIN 사용자 ID |
+| id | BIGINT | PK |
+| actor_user_id | BIGINT | Auth의 ADMIN 사용자 ID |
 | action | VARCHAR(40) | NOTICE_CREATE, NOTICE_PUBLISH, NOTICE_HIDE, POST_HIDE, COMMENT_HIDE, REPORT_RESOLVE 등 |
-| target_type, target_id | VARCHAR(20), UUID | 작업 대상 유형·ID |
+| target_type, target_id | VARCHAR(20), BIGINT | 작업 대상 유형·ID |
 | reason_code | VARCHAR(40) | 숨김·신고 처리 사유 코드, 선택 |
 | created_at | TIMESTAMPTZ | 작업 시각 |
 
@@ -584,8 +584,8 @@ Kafka 이벤트 예시는 `InterviewCompleted`와 `AccountDeletionRequested`다.
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| id | UUID | PK, 이벤트 ID |
-| aggregate_type, aggregate_id | VARCHAR(40), UUID | 이벤트 대상 유형·식별자 |
+| id | BIGINT | PK, 이벤트 ID |
+| aggregate_type, aggregate_id | VARCHAR(40), BIGINT | 이벤트 대상 유형·식별자 |
 | event_type, schema_version | VARCHAR(80), SMALLINT | 소비자 계약과 스키마 버전 |
 | payload_json | JSONB | 민감한 원문 없이 필요한 식별자·상태만 포함 |
 | status | VARCHAR(20) | PENDING, PUBLISHED |

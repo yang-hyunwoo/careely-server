@@ -1,0 +1,49 @@
+package com.careely.auth.dto.request;
+
+import java.util.List;
+
+import com.careely.auth.service.RegistrationCommand;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+/**
+ * 회원가입에 필요한 자격 증명과 동의 입력이다.
+ */
+@Schema(description = "회원가입 요청")
+public record RegisterRequest(
+        @NotBlank
+        @Schema(description = "이메일 아이디. 양끝 공백 제거 후 최대 254자", example = "user@example.com",
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        String email,
+        @NotBlank
+        @Size(min = 8, max = 128)
+        @Schema(description = "비밀번호", minLength = 8, maxLength = 128, accessMode = Schema.AccessMode.WRITE_ONLY,
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        String password,
+        @NotBlank
+        @Size(min = 8, max = 128)
+        @Schema(description = "비밀번호 확인", minLength = 8, maxLength = 128,
+                accessMode = Schema.AccessMode.WRITE_ONLY, requiredMode = Schema.RequiredMode.REQUIRED)
+        String passwordConfirmation,
+        @NotEmpty
+        @Size(max = 4)
+        @ArraySchema(maxItems = 4, arraySchema = @Schema(
+                description = "연령 확인·이용약관·개인정보 필수, 마케팅 선택",
+                requiredMode = Schema.RequiredMode.REQUIRED))
+        List<@NotNull @Valid ConsentRequest> consents
+) {
+    public RegistrationCommand toCommand() {
+        return new RegistrationCommand(email, password, passwordConfirmation,
+                consents.stream().map(ConsentRequest::toAgreement).toList());
+    }
+
+    @Override
+    public String toString() {
+        return "RegisterRequest[REDACTED]";
+    }
+}
