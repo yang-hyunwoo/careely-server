@@ -1,8 +1,8 @@
 # AUTH JWT / JWKS 계약
 
-> 후속 설계입니다. 초기 설정의 Auth는 실행 모듈만 구성되어 있습니다. 아래 API, 설정과 운영 절차는 인증 기능과 관련 실행 구성이 구현된 환경에 적용합니다.
+> 현재 Auth는 내부 JWT 발급, Access Bearer 검증, 공개 JWKS를 제공한다. 회원가입·로그인·재발급·계정 상태 조회와 관련 운영 절차는 후속 설계다.
 
-AUTH는 RS256으로 Access 및 Refresh JWT를 발급한다. 로그인·재발급 API는 `JwtTokenService`를 통해 토큰을 발급한다.
+AUTH는 RS256으로 Access 및 Refresh JWT를 발급한다. 서버 내부 발급은 `JwtTokenService`를 사용한다.
 
 | 항목 | 값 |
 |---|---|

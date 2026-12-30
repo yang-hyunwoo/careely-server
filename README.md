@@ -22,10 +22,32 @@ Gateway는 서비스별 API 경로를 라우팅합니다. 각 서비스에는 �
 
 **Auth**
 
+Auth를 시작하기 전에 활성 키 ID(`AUTH_JWT_ACTIVE_KID`), 공개키만 담은 JWKS JSON(`AUTH_JWT_PUBLIC_JWKS_JSON`), 같은 키 ID에 대응하는 RSA 개인키를 설정합니다. 개인키는 PKCS#8 DER 바이트를 Base64로 인코딩한 값입니다. 키 설정이 없거나 활성 키 쌍이 일치하지 않으면 시작이 실패합니다.
+
+로컬 개발에서는 저장소 루트의 PowerShell 7에서 다음 명령을 실행합니다. 개발용 키를 생성하고 현재 PowerShell 세션의 환경변수에 설정합니다.
+
 ```powershell
+$rsa = [System.Security.Cryptography.RSA]::Create(2048)
+try {
+    $publicKey = $rsa.ExportParameters($false)
+    $modulus = [Convert]::ToBase64String($publicKey.Modulus).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+    $exponent = [Convert]::ToBase64String($publicKey.Exponent).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+
+    $env:AUTH_JWT_ACTIVE_KID = 'careely-auth-local'
+    $env:AUTH_JWT_PUBLIC_JWKS_JSON = @{
+        keys = @(@{ kty = 'RSA'; alg = 'RS256'; use = 'sig'; kid = $env:AUTH_JWT_ACTIVE_KID; n = $modulus; e = $exponent })
+    } | ConvertTo-Json -Depth 4 -Compress
+    Remove-Item Env:AUTH_JWT_PRIVATE_KEY_FILE -ErrorAction SilentlyContinue
+    $env:AUTH_JWT_PRIVATE_KEY_BASE64 = [Convert]::ToBase64String($rsa.ExportPkcs8PrivateKey())
+} finally {
+    $rsa.Dispose()
+}
+
 $env:SERVER_PORT = '9081'
 .\gradlew.bat :auth-service:bootRun
 ```
+
+이미 준비된 키를 사용할 때는 해당 키의 ID와 공개 JWKS를 설정하고, 개인키 Base64 텍스트를 담은 파일의 절대 경로를 `AUTH_JWT_PRIVATE_KEY_FILE`에 지정한 뒤 `bootRun`을 실행합니다. 파일 경로가 설정되면 `AUTH_JWT_PRIVATE_KEY_BASE64`보다 우선합니다. 개인키는 저장소나 로그에 남기지 않습니다.
 
 **Gateway**
 
