@@ -3,6 +3,7 @@ package com.careely.member.messaging;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 
+import com.careely.common.kafka.event.KafkaTopics;
 import com.careely.member.service.MemberProfileCreationService;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.KafkaHeaders;
@@ -17,8 +18,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class MemberProfileCreationListener {
 
-    public static final String TOPIC = "member-profile-creation-requested";
-
     private final JsonMapper jsonMapper;
     private final MemberProfileCreationService profiles;
 
@@ -27,7 +26,7 @@ public class MemberProfileCreationListener {
         this.profiles = profiles;
     }
 
-    @KafkaListener(topics = TOPIC)
+    @KafkaListener(topics = KafkaTopics.MEMBER_PROFILE_CREATION_REQUESTED)
     public void onProfileCreationRequested(
         String payload,
         @Header(name = KafkaHeaders.RECEIVED_KEY, required = false) String key

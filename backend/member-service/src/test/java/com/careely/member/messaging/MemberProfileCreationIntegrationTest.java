@@ -34,7 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
-import static com.careely.member.messaging.MemberProfileCreationListener.TOPIC;
+import static com.careely.common.kafka.event.KafkaTopics.MEMBER_PROFILE_CREATION_REQUESTED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -44,13 +44,13 @@ import static org.mockito.Mockito.doAnswer;
  * Kafka 수신부터 PostgreSQL의 이벤트 및 프로필 중복 방지와 트랜잭션까지 검증한다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
-@EmbeddedKafka(partitions = 1, topics = {TOPIC, TOPIC + ".DLT"})
+@EmbeddedKafka(partitions = 1, topics = {MEMBER_PROFILE_CREATION_REQUESTED, MEMBER_PROFILE_CREATION_REQUESTED + ".DLT"})
 @DirtiesContext
 class MemberProfileCreationIntegrationTest {
 
     private static final String CONSUMER_GROUP = "member-profile-creation";
-    private static final TopicPartition SOURCE = new TopicPartition(TOPIC, 0);
-    private static final TopicPartition DLT = new TopicPartition(TOPIC + ".DLT", 0);
+    private static final TopicPartition SOURCE = new TopicPartition(MEMBER_PROFILE_CREATION_REQUESTED, 0);
+    private static final TopicPartition DLT = new TopicPartition(MEMBER_PROFILE_CREATION_REQUESTED + ".DLT", 0);
 
     private static final GenericContainer<?> POSTGRES = new GenericContainer<>("postgres:17-alpine")
         .withEnv("POSTGRES_DB", "member")
@@ -282,7 +282,10 @@ class MemberProfileCreationIntegrationTest {
               "userId": %d
             }
             """.formatted(eventId, version, userId);
-        return kafka.send(TOPIC, Long.toString(userId), payload).get(10, TimeUnit.SECONDS).getRecordMetadata().offset();
+        return kafka.send(SOURCE.topic(), Long.toString(userId), payload)
+            .get(10, TimeUnit.SECONDS)
+            .getRecordMetadata()
+            .offset();
     }
 
     private Integer eventCount(long eventId) {
