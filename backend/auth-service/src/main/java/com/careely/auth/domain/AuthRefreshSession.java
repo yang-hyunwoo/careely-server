@@ -35,6 +35,8 @@ public class AuthRefreshSession {
     @Column(nullable = false)
     private Instant createdAt;
 
+    private Instant consumedAt;
+
     protected AuthRefreshSession() {
     }
 
@@ -44,5 +46,20 @@ public class AuthRefreshSession {
         this.authVersion = account.authVersion();
         this.expiresAt = expiresAt;
         this.createdAt = issuedAt;
+    }
+
+    public boolean isValidFor(int tokenVersion, Instant now) {
+        return authVersion == tokenVersion && expiresAt.isAfter(now);
+    }
+
+    public boolean isConsumed() {
+        return consumedAt != null;
+    }
+
+    public void consume(Instant now) {
+        if (isConsumed() || !expiresAt.isAfter(now)) {
+            throw new IllegalStateException("Refresh session cannot be consumed");
+        }
+        consumedAt = now;
     }
 }

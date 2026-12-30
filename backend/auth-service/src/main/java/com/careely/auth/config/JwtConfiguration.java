@@ -3,6 +3,8 @@ package com.careely.auth.config;
 import java.time.Clock;
 import java.util.Map;
 
+import com.careely.auth.repository.AuthAccountRepository;
+import com.careely.auth.token.AuthRole;
 import com.careely.auth.token.JwtKeyRing;
 import com.careely.auth.token.JwtTokenService;
 import com.careely.security.jwt.AccessJwtDecoders;
@@ -14,6 +16,7 @@ import com.nimbusds.jwt.proc.DefaultJWTProcessor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.MappedJwtClaimSetConverter;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -31,12 +34,12 @@ public class JwtConfiguration {
     }
 
     @Bean
-    JwtTokenService jwtTokenService(JwtKeyRing keyRing, JwtProperties properties) {
-        return new JwtTokenService(keyRing, properties, Clock.systemUTC());
+    JwtTokenService jwtTokenService(JwtKeyRing keyRing, JwtProperties properties, Clock clock) {
+        return new JwtTokenService(keyRing, properties, clock);
     }
 
     @Bean
-    JwtDecoder jwtDecoder(JwtKeyRing keyRing, JwtProperties properties) {
+    JwtDecoder jwtDecoder(JwtKeyRing keyRing, JwtProperties properties, AuthAccountRepository accounts) {
         var processor = new DefaultJWTProcessor<SecurityContext>();
         processor.setJWSKeySelector(new JWSVerificationKeySelector<>(
                 JWSAlgorithm.RS256, new ImmutableJWKSet<>(keyRing.publicJwkSet())));
@@ -46,6 +49,18 @@ public class JwtConfiguration {
         decoder.setClaimSetConverter(MappedJwtClaimSetConverter.withDefaults(
                 Map.of("iss", claim -> claim, "aud", claim -> claim)));
         decoder.setJwtValidator(AccessJwtDecoders.accessValidator(properties.issuer(), properties.accessAudience()));
-        return decoder;
+        return token -> {
+            var jwt = decoder.decode(token);
+            long userId = Long.parseLong(jwt.getSubject());
+            AuthRole role = AuthRole.valueOf(jwt.getClaimAsString("role"));
+            int version = ((Number) jwt.getClaims().get("auth_version")).intValue();
+            boolean current = accounts.findById(userId)
+                    .filter(account -> account.matchesAuthentication(role, version))
+                    .isPresent();
+            if (!current) {
+                throw new BadJwtException("Account authentication state does not match");
+            }
+            return jwt;
+        };
     }
 }

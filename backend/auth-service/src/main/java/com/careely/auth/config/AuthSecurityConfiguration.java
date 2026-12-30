@@ -13,10 +13,12 @@ import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 
 /**
  * Auth의 공개 조회 경로와 Access Bearer 인증 정책을 구성한다.
@@ -33,12 +35,19 @@ public class AuthSecurityConfiguration {
             CookieCsrfTokenRepository csrfTokens,
             @Value("${careely.auth.openapi-enabled}") boolean openApiEnabled
     ) throws Exception {
-        var webLogin = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/web/login");
+        var paths = PathPatternRequestMatcher.withDefaults();
+        var webSessionPosts = new OrRequestMatcher(
+                paths.matcher(HttpMethod.POST, "/api/auth/web/login"),
+                paths.matcher(HttpMethod.POST, "/api/auth/web/refresh"));
+        var refreshPosts = new OrRequestMatcher(
+                paths.matcher(HttpMethod.POST, "/api/auth/app/refresh"),
+                paths.matcher(HttpMethod.POST, "/api/auth/web/refresh"));
+        var bearerTokens = new DefaultBearerTokenResolver();
         return http
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfTokens)
-                        .requireCsrfProtectionMatcher(webLogin)
+                        .requireCsrfProtectionMatcher(webSessionPosts)
                         .withObjectPostProcessor(new ObjectPostProcessor<CsrfFilter>() {
                             @Override
                             public <O extends CsrfFilter> O postProcess(O filter) {
@@ -52,7 +61,7 @@ public class AuthSecurityConfiguration {
                             .requestMatchers(HttpMethod.GET, JWKS_PATH, "/actuator/health").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                             .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/app/login",
-                                    "/api/auth/web/login").permitAll();
+                                    "/api/auth/web/login", "/api/auth/app/refresh", "/api/auth/web/refresh").permitAll();
                     if (openApiEnabled) {
                         requests.requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**",
                                 "/scalar", "/scalar/**").permitAll();
@@ -63,6 +72,7 @@ public class AuthSecurityConfiguration {
                         .authenticationEntryPoint(errorHandler)
                         .accessDeniedHandler(errorHandler))
                 .oauth2ResourceServer(resourceServer -> resourceServer
+                        .bearerTokenResolver(request -> refreshPosts.matches(request) ? null : bearerTokens.resolve(request))
                         .authenticationEntryPoint(errorHandler)
                         .accessDeniedHandler(errorHandler)
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(AccessJwtAuthenticationConverter.create())))

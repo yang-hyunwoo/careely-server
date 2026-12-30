@@ -4,8 +4,14 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
+import com.careely.auth.domain.AuthRefreshSession;
 import com.careely.auth.domain.MemberProfileCreationRequested;
 import com.careely.auth.domain.enums.AccountStatus;
 import com.careely.auth.repository.AuthAccountRepository;
@@ -16,9 +22,12 @@ import com.careely.auth.service.AuthErrorCode;
 import com.careely.auth.service.LoginAttemptLimiter;
 import com.careely.auth.service.LoginRateLimitExceededException;
 import com.careely.auth.service.MemberProfileOutboxPublisher;
+import com.careely.auth.token.AuthRole;
+import com.careely.auth.token.JwtTokenService;
 import com.careely.spring.exception.ApiException;
 import com.nimbusds.jwt.SignedJWT;
 import jakarta.persistence.EntityManager;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,6 +42,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -43,6 +53,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -65,6 +76,8 @@ class AuthAccountHttpTest {
 
     private static final String APP_LOGIN = "/api/auth/app/login";
     private static final String WEB_LOGIN = "/api/auth/web/login";
+    private static final String APP_REFRESH = "/api/auth/app/refresh";
+    private static final String WEB_REFRESH = "/api/auth/web/refresh";
     private static final String TOPIC = "member-profile-creation-requested";
     private static final String PASSWORD = "테스트 비밀번호123";
 
@@ -84,6 +97,9 @@ class AuthAccountHttpTest {
     private UserConsentRepository consents;
 
     @Autowired
+    private JwtTokenService tokens;
+
+    @MockitoSpyBean
     private AuthRefreshSessionRepository refreshSessions;
 
     @Autowired
@@ -275,6 +291,7 @@ class AuthAccountHttpTest {
     @Transactional
     void validPasswordDoesNotAuthenticateSuspendedAccount() throws Exception {
         long accountId = register("suspended@example.com");
+        String refreshToken = appLoginTokens("suspended@example.com").path("refreshToken").asString();
         entities.createQuery("update AuthAccount account set account.status = :status where account.id = :id")
                 .setParameter("status", AccountStatus.SUSPENDED)
                 .setParameter("id", accountId)
@@ -285,8 +302,152 @@ class AuthAccountHttpTest {
                         .content(credentials("suspended@example.com", PASSWORD)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.errorCode").value("ACCOUNT_BLOCKED"));
+        mvc.perform(appRefresh(refreshToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("ACCOUNT_BLOCKED"));
     }
 
+
+    @Test
+    void appRefreshRotatesAndReplayCommitsAccountWideRevocation() throws Exception {
+        String email = "refresh-replay@example.com";
+        long userId = register(email);
+        JsonNode login = appLoginTokens(email);
+        String original = login.path("refreshToken").asString();
+        String anotherSession = appLoginTokens(email).path("refreshToken").asString();
+
+        var response = mvc.perform(appRefresh(original).header("Authorization", "Bearer stale"))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("Set-Cookie"))
+                .andReturn();
+        JsonNode rotated = body(response).path("data");
+        assertThat(rotated.path("refreshToken").asString()).isNotEqualTo(original);
+        assertThat(accounts.findById(userId).orElseThrow().authVersion()).isZero();
+
+        expectInvalidRefresh(original);
+        expectInvalidRefresh(rotated.path("refreshToken").asString());
+        expectInvalidRefresh(anotherSession);
+        assertThat(accounts.findById(userId).orElseThrow().authVersion()).isEqualTo(1);
+        assertThat(refreshSessions.findAll()).filteredOn("userId", userId)
+                .singleElement().satisfies(session ->
+                        assertThat(session.isConsumed()).isTrue());
+        mvc.perform(get("/api/auth/private")
+                        .header("Authorization", "Bearer " + rotated.path("accessToken").asString()))
+                .andExpect(status().isUnauthorized());
+        String newLogin = appLoginTokens(email).path("refreshToken").asString();
+        mvc.perform(appRefresh(newLogin)).andExpect(status().isOk());
+    }
+
+    @Test
+    void webRefreshRejectsMissingOrMismatchedCsrfAndRotatesOnlyTheCookie() throws Exception {
+        String email = "web-refresh@example.com";
+        register(email);
+        var csrf = mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk()).andReturn();
+        Cookie csrfCookie = csrf.getResponse().getCookie("careely-xsrf");
+        String csrfToken = body(csrf).path("data").path("token").asString();
+        var login = mvc.perform(post(WEB_LOGIN).contentType(MediaType.APPLICATION_JSON)
+                        .content(credentials(email, PASSWORD)).cookie(csrfCookie).header("X-XSRF-TOKEN", csrfToken))
+                .andExpect(status().isOk()).andReturn();
+        Cookie refreshCookie = login.getResponse().getCookie("careely-refresh");
+
+        mvc.perform(post(WEB_REFRESH).cookie(refreshCookie, csrfCookie))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+        mvc.perform(post(WEB_REFRESH).cookie(refreshCookie, csrfCookie).header("X-XSRF-TOKEN", "different"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(WEB_REFRESH).cookie(refreshCookie).header("X-XSRF-TOKEN", csrfToken))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(WEB_REFRESH).cookie(csrfCookie).header("X-XSRF-TOKEN", csrfToken))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REFRESH_TOKEN"));
+
+        var response = mvc.perform(post(WEB_REFRESH).cookie(refreshCookie, csrfCookie)
+                        .header("X-XSRF-TOKEN", csrfToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accessToken").isString())
+                .andExpect(jsonPath("$.data.refreshToken").doesNotExist())
+                .andExpect(header().string("Set-Cookie", containsString("HttpOnly")))
+                .andReturn();
+        String rotatedCookie = response.getResponse().getCookie("careely-refresh").getValue();
+        assertThat(rotatedCookie).isNotEqualTo(refreshCookie.getValue());
+        mvc.perform(post(WEB_REFRESH).cookie(new Cookie("careely-refresh", rotatedCookie), csrfCookie)
+                        .header("X-XSRF-TOKEN", csrfToken))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void rejectsUntrackedAndWrongUseTokensWithoutRevokingActiveSessions() throws Exception {
+        String email = "refresh-invalid@example.com";
+        long userId = register(email);
+        JsonNode login = appLoginTokens(email);
+        expectInvalidRefresh("not-a-jwt");
+        expectInvalidRefresh(login.path("accessToken").asString());
+        expectInvalidRefresh(tokens.createRefreshToken(userId, AuthRole.USER, 0));
+        expectInvalidRefresh(tokens.createRefreshToken(userId, AuthRole.ADMIN, 0));
+        expectInvalidRefresh(tokens.createRefreshToken(userId, AuthRole.USER, 1));
+        mvc.perform(appRefresh(" ")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data[0].field").value("refreshToken"));
+        mvc.perform(appRefresh(login.path("refreshToken").asString())).andExpect(status().isOk());
+        assertThat(accounts.findById(userId).orElseThrow().authVersion()).isZero();
+    }
+
+    @Test
+    void replacementWriteFailureDoesNotConsumeOriginalRefreshToken() throws Exception {
+        String email = "refresh-rollback@example.com";
+        long userId = register(email);
+        String original = appLoginTokens(email).path("refreshToken").asString();
+        doThrow(new IllegalStateException("replacement write failed"))
+                .when(refreshSessions).save(any(AuthRefreshSession.class));
+
+        mvc.perform(appRefresh(original)).andExpect(status().isInternalServerError());
+        reset(refreshSessions);
+        assertThat(refreshSessions.findAll()).filteredOn("userId", userId)
+                .singleElement().satisfies(session -> assertThat(session.isConsumed()).isFalse());
+        mvc.perform(appRefresh(original)).andExpect(status().isOk());
+    }
+
+    @Test
+    void concurrentRefreshHasOneWinnerAndReplayRevokesItsReplacement() throws Exception {
+        String email = "refresh-concurrent@example.com";
+        long userId = register(email);
+        String original = appLoginTokens(email).path("refreshToken").asString();
+        var start = new CountDownLatch(1);
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> {
+                start.await();
+                return mvc.perform(appRefresh(original)).andReturn();
+            });
+            var second = executor.submit(() -> {
+                start.await();
+                return mvc.perform(appRefresh(original)).andReturn();
+            });
+            start.countDown();
+            var firstResult = first.get(10, TimeUnit.SECONDS);
+            var secondResult = second.get(10, TimeUnit.SECONDS);
+
+            assertThat(List.of(firstResult.getResponse().getStatus(), secondResult.getResponse().getStatus()))
+                    .containsExactlyInAnyOrder(200, 401);
+            var winner = firstResult.getResponse().getStatus() == 200 ? firstResult : secondResult;
+            expectInvalidRefresh(body(winner).path("data").path("refreshToken").asString());
+            assertThat(accounts.findById(userId).orElseThrow().authVersion()).isEqualTo(1);
+        }
+    }
+
+    private JsonNode appLoginTokens(String email) throws Exception {
+        return body(mvc.perform(post(APP_LOGIN).contentType(MediaType.APPLICATION_JSON)
+                        .content(credentials(email, PASSWORD)))
+                .andExpect(status().isOk()).andReturn()).path("data");
+    }
+
+    private MockHttpServletRequestBuilder appRefresh(String token) {
+        return post(APP_REFRESH).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("refreshToken", token)));
+    }
+
+    private void expectInvalidRefresh(String token) throws Exception {
+        mvc.perform(appRefresh(token)).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REFRESH_TOKEN"));
+    }
 
     private long register(String email) throws Exception {
         var response = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)

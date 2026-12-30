@@ -82,4 +82,13 @@ public class AuthAccount {
     public boolean canAuthenticate() {
         return status == AccountStatus.ACTIVE;
     }
+
+    public boolean matchesAuthentication(AuthRole tokenRole, int tokenVersion) {
+        return canAuthenticate() && role == tokenRole && authVersion == tokenVersion;
+    }
+
+    public void invalidateAuthentication(Instant now) {
+        authVersion = Math.incrementExact(authVersion);
+        updatedAt = now;
+    }
 }
