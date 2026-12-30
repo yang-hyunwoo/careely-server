@@ -17,6 +17,10 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+tasks.named('bootRun') {
+    workingDir = rootProject.projectDir
+}
+
 tasks.named('test') {
     useJUnitPlatform()
 }

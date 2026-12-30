@@ -22,11 +22,13 @@ Gateway는 서비스별 API 경로를 라우팅합니다. 각 서비스에는 �
 
 **Auth**
 
-Auth 회원가입·로그인을 실행하려면 PostgreSQL, Redis, Kafka를 준비합니다. PostgreSQL에 Auth DB를 생성하고 아래 환경변수를 환경에 맞게 설정합니다. Auth 시작 시 Flyway가 테이블을 생성합니다.
+Auth 회원가입·로그인을 실행하려면 PostgreSQL, Redis, Kafka를 준비합니다. 저장소 루트에서 `.env.example`을 `.env`로 복사하고 PostgreSQL 비밀번호 자리표시자를 로컬 값으로 바꿉니다. 예제는 `127.0.0.1:5438/careely_auth`에 사용자 `careely`로 연결하도록 구성되어 있습니다. Auth 시작 시 Flyway가 테이블을 생성합니다.
+
+Auth는 작업 디렉터리의 `.env`를 Java Properties 형식으로 읽습니다. 각 줄을 `KEY=value`로 작성합니다. 실제 프로세스 환경변수가 같은 이름의 `.env` 값보다 우선합니다. `.env`는 Git 추적에서 제외됩니다.
 
 | 용도 | 설정 |
 | --- | --- |
-| Auth PostgreSQL | `AUTH_DB_URL` (기본값 `jdbc:postgresql://localhost:5432/careely_auth`), `AUTH_DB_USERNAME` (기본값 `careely_auth`), `AUTH_DB_PASSWORD` |
+| Auth PostgreSQL | `AUTH_DB_URL`, `AUTH_DB_USERNAME`, `AUTH_DB_PASSWORD` |
 | 로그인 제한 Redis | `AUTH_REDIS_HOST`, `AUTH_REDIS_PORT`, 필요 시 `AUTH_REDIS_PASSWORD`, `AUTH_REDIS_SSL_ENABLED` |
 | Member 이벤트 Kafka | `AUTH_KAFKA_BOOTSTRAP_SERVERS` (기본값 `localhost:9092`). `member-profile-creation-requested` 토픽을 준비합니다. |
 | 회원가입 필수 동의 문서 버전 | `AUTH_AGE_CONFIRMATION_VERSION`, `AUTH_TERMS_VERSION`, `AUTH_PRIVACY_VERSION` |
@@ -55,6 +57,8 @@ try {
 $env:SERVER_PORT = '9081'
 .\gradlew.bat :auth-service:bootRun
 ```
+
+Gradle의 `:auth-service:bootRun`은 저장소 루트를 작업 디렉터리로 사용합니다. IntelliJ에서 Java 21로 `com.careely.auth.AuthApplication`을 직접 실행할 때는 Run Configuration의 **Working directory**를 `settings.gradle`이 있는 저장소 루트로 지정합니다. **Environment variables**에 실행에 필요한 JWT 설정과 선택적인 연결값 override를 지정합니다. 포트를 9081로 실행하려면 `SERVER_PORT=9081`도 지정합니다.
 
 이미 준비된 키를 사용할 때는 해당 키의 ID와 공개 JWKS를 설정하고, 개인키 Base64 텍스트를 담은 파일의 절대 경로를 `AUTH_JWT_PRIVATE_KEY_FILE`에 지정한 뒤 `bootRun`을 실행합니다. 파일 경로가 설정되면 `AUTH_JWT_PRIVATE_KEY_BASE64`보다 우선합니다. 개인키는 저장소나 로그에 남기지 않습니다.
 
