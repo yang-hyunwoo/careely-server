@@ -1,0 +1,15 @@
+rootProject.name = 'careely-server'
+
+[
+    'gateway',
+    'auth-service',
+    'member-service',
+    'resume-service',
+    'interview-service',
+    'ai-service',
+    'community-service',
+    'support-service'
+].each { service ->
+    include service
+    project(":${service}").projectDir = file("backend/${service}")
+}
