@@ -1,27 +1,49 @@
 package com.careely.spring.security;
 
-import static org.hamcrest.Matchers.startsWith;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
+import com.careely.spring.trace.RequestIdFilter;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.Ordered;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.security.GeneralSecurityException;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.interfaces.RSAPublicKey;
+import java.time.Instant;
+import java.util.Date;
+
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * 인증 및 인가 실패가 공통 응답과 Bearer 헤더를 반환하는지 검증한다.
@@ -29,6 +51,8 @@ import org.springframework.web.bind.annotation.RestController;
 @SpringBootTest(classes = ServletSecurityErrorHandlerTests.TestApplication.class)
 @AutoConfigureMockMvc
 class ServletSecurityErrorHandlerTests {
+
+    private static final KeyPair SIGNING_KEYS = generateSigningKeys();
 
     private final MockMvc mvc;
 
@@ -39,12 +63,62 @@ class ServletSecurityErrorHandlerTests {
 
     @Test
     void returnsCommonResponseForUnauthenticatedRequest() throws Exception {
-        mvc.perform(get("/protected"))
+        mvc.perform(get("/protected").header("X-Request-ID", "careely-test-401"))
                 .andExpect(status().isUnauthorized())
+                .andExpect(header().string("X-Request-ID", "careely-test-401"))
                 .andExpect(header().string("WWW-Authenticate", startsWith("Bearer")))
                 .andExpect(jsonPath("$.resultCode").value("ERROR"))
                 .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"))
                 .andExpect(jsonPath("$.message").value("로그인이 필요합니다."));
+    }
+
+    @Test
+    void returnsCommonResponseForExpiredBearerToken() throws Exception {
+        String token = signedToken(Instant.now().minusSeconds(300));
+
+        mvc.perform(get("/protected").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer error=\"invalid_token\"")))
+                .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void acceptsValidBearerTokenSignedWithSameKey() throws Exception {
+        String token = signedToken(Instant.now().plusSeconds(300));
+
+        mvc.perform(get("/protected").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(roles = "USER")
+    void returnsCommonResponseForMethodAccessDenied() throws Exception {
+        mvc.perform(get("/method-admin"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+    }
+
+    private static String signedToken(Instant expiresAt) throws JOSEException {
+        SignedJWT token = new SignedJWT(
+            new JWSHeader(JWSAlgorithm.RS256),
+            new JWTClaimsSet.Builder()
+                .subject("member")
+                .issueTime(Date.from(Instant.now().minusSeconds(600)))
+                .expirationTime(Date.from(expiresAt))
+                .build()
+        );
+        token.sign(new RSASSASigner(SIGNING_KEYS.getPrivate()));
+        return token.serialize();
+    }
+
+    private static KeyPair generateSigningKeys() {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            return generator.generateKeyPair();
+        } catch (GeneralSecurityException exception) {
+            throw new IllegalStateException("Cannot create test signing keys", exception);
+        }
     }
 
     @Test
@@ -71,7 +145,20 @@ class ServletSecurityErrorHandlerTests {
      */
     @Configuration
     @EnableWebSecurity
+    @EnableMethodSecurity
     static class TestSecurityConfiguration {
+
+        @Bean
+        JwtDecoder jwtDecoder() {
+            return NimbusJwtDecoder.withPublicKey((RSAPublicKey) SIGNING_KEYS.getPublic()).build();
+        }
+
+        @Bean
+        FilterRegistrationBean<RequestIdFilter> requestIdFilterRegistration() {
+            var registration = new FilterRegistrationBean<>(new RequestIdFilter());
+            registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+            return registration;
+        }
 
         @Bean
         SecurityFilterChain securityFilterChain(
@@ -84,6 +171,10 @@ class ServletSecurityErrorHandlerTests {
                     .exceptionHandling(exceptions -> exceptions
                             .authenticationEntryPoint(errorHandler)
                             .accessDeniedHandler(errorHandler))
+                    .oauth2ResourceServer(resourceServer -> resourceServer
+                            .authenticationEntryPoint(errorHandler)
+                            .accessDeniedHandler(errorHandler)
+                            .jwt(Customizer.withDefaults()))
                     .build();
         }
     }
@@ -102,6 +193,12 @@ class ServletSecurityErrorHandlerTests {
         @GetMapping("/admin")
         String getAdminResource() {
             return "admin";
+        }
+
+        @PreAuthorize("hasRole('ADMIN')")
+        @GetMapping("/method-admin")
+        String getMethodAdminResource() {
+            return "method-admin";
         }
     }
 }
