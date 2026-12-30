@@ -119,12 +119,14 @@ Mermaid는 개념 관계를 보여준다. 서비스 경계를 넘는 관계는 �
 
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
-| user_id | BIGINT | PK. Auth 사용자 ID의 논리 참조, 서비스 간 DB FK 없음 |
+| user_id | BIGINT | 양수 PK. Auth 사용자 ID의 논리 참조, 서비스 간 DB FK 없음 |
 | display_name | VARCHAR(20) | 선택 프로필 이름 |
 | account_status | VARCHAR(20) | ACTIVE, SUSPENDED, DELETING, DELETED. 회원 생명주기의 기준 |
 | created_at, updated_at | TIMESTAMPTZ | 시각 |
 
 회원가입 시 Auth가 인증 계정을 만들고 이벤트로 Member 프로필을 생성한다. Member가 탈퇴·정지 상태의 기준을 소유하고 Auth는 이를 반영해 토큰 발급과 쓰기를 차단한다. 비밀번호·휴대폰 키·약관 증적은 Auth에만 둔다.
+
+`member-profile-creation-requested`의 JSON 필드 `event_id`와 `userId`는 양수 BIGINT 정수다. Kafka 파티션 키는 `userId`의 10진수 문자열이다. Member는 `member_profile_creation_events.event_id`를 양수 BIGINT 기본 키로 저장하고 프로필 생성과 같은 트랜잭션에서 커밋한다.
 
 ## Resume DB
 
