@@ -1,8 +1,8 @@
 spring:
   config:
     import:
-      - "optional:file:./.env[.properties]"
       - "classpath:careely-kafka.yml"
+      - "optional:file:./.env[.properties]"
   application:
     name: auth-service
   datasource:
