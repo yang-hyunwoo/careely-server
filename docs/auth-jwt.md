@@ -1,5 +1,7 @@
 # AUTH JWT / JWKS 계약
 
+> 후속 설계입니다. 초기 설정의 Auth는 실행 모듈만 구성되어 있습니다. 아래 API, 설정과 운영 절차는 인증 기능과 관련 실행 구성이 구현된 환경에 적용합니다.
+
 AUTH는 RS256으로 Access 및 Refresh JWT를 발급한다. 로그인·재발급 API는 `JwtTokenService`를 통해 토큰을 발급한다.
 
 | 항목 | 값 |
@@ -50,6 +52,6 @@ Refresh 토큰은 1회만 사용한다. 이미 사용한 유효한 Refresh 토�
 
 활성 개인키와 JWKS의 같은 `kid` 공개키가 일치하지 않거나 키 설정이 빠지면 서버 시작이 실패한다. 교체 시 새 공개키를 JWKS에 추가하고 활성 `kid`·개인키를 바꾼다. 이전 키로 서명된 토큰의 최장 수명이 지난 뒤 이전 공개키를 제거한다.
 
-로컬 개발에는 `scripts/New-LocalAuthJwtKeys.ps1`로 Git에서 제외되는 `.env.auth.local`을 생성한다. 호스트 실행은 `scripts/Start-LocalAuth.ps1`을 사용하고, dev Compose는 `.env`와 `.env.auth.local`을 `--env-file`로 전달한다. 운영 Compose는 비밀 관리 시스템에서 `AUTH_JWT_ACTIVE_KID`, `AUTH_JWT_PUBLIC_JWKS_JSON`과 개인키 파일 경로를 제공해야 한다. 개인키 파일 내용은 환경변수로 전달하지 않는다.
+인증 실행 스크립트를 도입한 뒤에는 `scripts/New-LocalAuthJwtKeys.ps1`로 Git에서 제외되는 `.env.auth.local`을 생성하고, `scripts/Start-LocalAuth.ps1`로 호스트에서 Auth를 실행한다. 개발 Compose를 도입한 뒤에는 `.env`와 `.env.auth.local`을 `--env-file`로 전달한다. 운영 Compose에서는 비밀 관리 시스템이 `AUTH_JWT_ACTIVE_KID`, `AUTH_JWT_PUBLIC_JWKS_JSON`과 개인키 파일 경로를 제공한다. 개인키 파일 내용은 환경변수로 전달하지 않는다.
 
 `AUTH_OPENAPI_ENABLED=true`인 환경에서 `/v3/api-docs`와 `/scalar`를 연다. 기본값은 `false`이며 운영 환경에서 문서 노출 여부를 별도로 결정한다.

@@ -59,8 +59,8 @@ com/careely/resume/
   값은 해당 기능의 `enums` 하위 패키지에 둔다.
 - 모든 enum을 모으는 서비스 최상위 `enums` 패키지는 만들지 않는다. 서비스 간에 이름이 같아도
   의미와 허용값이 다르면 각 서비스에서 별도로 정의한다.
-- 사용자에게 표시할 이름이 필요한 새 enum은 `label` 필드를 두고 Lombok의
-  `@AllArgsConstructor`, `@Getter`를 사용한다. 내부 처리 전용 enum에 불필요한
+- 사용자에게 표시할 이름이 필요한 새 enum은 `label` 필드를 둔다. Lombok을 도입한 모듈에서는
+  `@AllArgsConstructor`, `@Getter`를 사용하고, 그 외 모듈에서는 Java 생성자와 접근자를 작성한다. 내부 처리 전용 enum에 불필요한
   표시 이름을 추가하지 않는다. enum 상수는 코드값으로 유지하고 화면용 문구는 `label`로 구분한다.
 
 ```java

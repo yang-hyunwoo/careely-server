@@ -1,5 +1,7 @@
 # Gateway 요청 횟수 제한
 
+> 후속 설계입니다. 초기 설정의 Gateway는 라우팅을 제공합니다. 아래 제한 정책은 Redis와 요청 제한 필터를 연결한 뒤 적용하고, Compose 관련 설정은 해당 실행 구성을 도입한 뒤 적용합니다.
+
 Gateway는 Redis의 원자적 고정 시간창 카운터로 IP별 요청 수를 제한한다. Redis 키에는 IP의 SHA-256 해시를 사용한다.
 
 | 정책 | 대상 | 기본 한도 | Redis 장애 |
@@ -12,7 +14,7 @@ Gateway는 Redis의 원자적 고정 시간창 카운터로 IP별 요청 수를 
 `X-RateLimit-Limit`, `X-RateLimit-Remaining`은 적용한 정책의 값을 보여 준다.
 거절된 요청은 카운트하거나 시간창을 연장하지 않는다.
 
-기본 Redis 연결은 로컬 Compose의 `localhost:6382`다. 컨테이너에서 실행할 때는 `REDIS_HOST=redis`,
+로컬 Compose를 도입하면 호스트에서의 기본 Redis 주소는 `localhost:6382`로 설정한다. 컨테이너에서 실행할 때는 `REDIS_HOST=redis`,
 `REDIS_PORT=6379`로 지정한다. `GATEWAY_RATE_LIMIT_KEY_PREFIX`는 환경마다 다르게 설정한다.
 개발 Compose는 Redis 서비스에 연결하고 `dev` 접두어를 사용한다. 운영 Compose는
 `GATEWAY_REDIS_HOST`, `GATEWAY_REDIS_PORT`, `GATEWAY_RATE_LIMIT_KEY_PREFIX`를 필수로 받아

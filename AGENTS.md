@@ -134,7 +134,7 @@ public ResponseEntity<Response<Void>> password(
 - API 요청·응답 DTO는 클래스와 노출되는 모든 필드에 `@Schema`를 선언한다.
 - 필드의 의미, 형식, 예시, 필수 여부, 허용값 및 길이 제한은 Bean Validation과 실제 동작에 맞게 작성한다.
 - 비밀번호, 토큰 등 민감한 필드에는 실제 값을 예시로 사용하지 않고 필요한 경우 쓰기 전용 여부를 표시한다.
-- `@Valid`로 수행되는 필드 검증의 기본 메시지는 `common-spring`의 `messages_ko.properties`에서 관리한다.
+- `common-spring` 도입 이후에는 `@Valid` 필드 검증의 공통 기본 메시지를 해당 모듈의 `messages_ko.properties`에서 관리한다.
 - 서비스 고유 메시지는 해당 서비스의 `src/main/resources/messages_ko.properties`에 추가한다.
 - 새로운 제약 조건을 사용할 때 메시지 키와 실제 `FieldViolation.message` 응답을 확인한다.
 - `@Schema`의 설명과 예시는 문서용이며 런타임 검증 메시지를 대신하지 않는다.
