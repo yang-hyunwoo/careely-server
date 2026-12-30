@@ -3,9 +3,13 @@ package com.careely.member.config;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.NestedRuntimeException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.util.backoff.FixedBackOff;
 import tools.jackson.core.JacksonException;
 
@@ -25,6 +29,16 @@ public class MemberKafkaConfig {
 
         var errorHandler = new DefaultErrorHandler(recoverer, new FixedBackOff(1_000L, 2L));
         errorHandler.addNotRetryableExceptions(IllegalArgumentException.class, JacksonException.class);
+        errorHandler.setBackOffFunction((record, exception) -> isRetryableDatabaseFailure(exception)
+            ? new FixedBackOff(1_000L, FixedBackOff.UNLIMITED_ATTEMPTS)
+            : null);
         return errorHandler;
+    }
+
+    private boolean isRetryableDatabaseFailure(Exception exception) {
+        return exception instanceof NestedRuntimeException failure
+            && (failure.contains(CannotCreateTransactionException.class)
+                || failure.contains(DataAccessResourceFailureException.class)
+                || failure.contains(TransientDataAccessException.class));
     }
 }
