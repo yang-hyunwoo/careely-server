@@ -7,6 +7,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.careely.auth.domain.MemberProfileCreationRequested;
 import com.careely.auth.repository.MemberProfileOutboxRepository;
+import com.careely.common.kafka.event.KafkaTopics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -25,7 +26,6 @@ import tools.jackson.databind.ObjectMapper;
 public class MemberProfileOutboxPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(MemberProfileOutboxPublisher.class);
-    private static final String TOPIC = "member-profile-creation-requested";
 
     private static final Duration RETRY_DELAY = Duration.ofSeconds(30);
 
@@ -54,7 +54,8 @@ public class MemberProfileOutboxPublisher {
                         MemberProfileCreationRequested.EVENT_TYPE, "PENDING", selectedAt);
         for (MemberProfileCreationRequested event : pendingEvents) {
             try {
-                kafka.send(TOPIC, event.partitionKey(), json.writeValueAsString(event.eventPayload()))
+                kafka.send(KafkaTopics.MEMBER_PROFILE_CREATION_REQUESTED, event.partitionKey(),
+                                json.writeValueAsString(event.eventPayload()))
                         .get(10, TimeUnit.SECONDS);
                 outbox.markPublished(event.id(), clock.instant());
             } catch (InterruptedException exception) {
