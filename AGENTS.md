@@ -178,7 +178,8 @@ public record JwkResponse(
 - 요청받은 작업 범위의 작업 브랜치에서는 검증 후 Commit과 Push를 수행할 수 있다.
 - `main`에 직접 Commit하거나 Push하지 않는다.
 - Pull Request를 준비할 수 있으나 `main`으로의 Merge, Squash Merge 및 Rebase Merge는 사용자가 직접 수행한다.
-- 여러 서비스 채팅이 병렬로 작업할 때는 채팅마다 별도 브랜치와 Git worktree를 사용한다. 공유 작업 폴더에서 서로 다른 브랜치 작업을 섞지 않는다.
+- 한 번에 한 서비스만 작업할 때는 기존 저장소 작업 폴더에서 대상 서비스의 작업 브랜치를 생성하거나 체크아웃한다. 이 경우 별도 Git worktree를 만들지 않는다.
+- 여러 서비스 채팅이 동시에 작업할 때만 채팅마다 별도 작업 브랜치와 Git worktree를 사용한다. 공유 작업 폴더에서 서로 다른 브랜치 작업을 섞지 않는다.
 - 승인 없이 Force Push, Git 이력 재작성 및 기존 변경 사항을 제거하는 명령을 실행하지 않는다.
 
 ### Test & Validation
