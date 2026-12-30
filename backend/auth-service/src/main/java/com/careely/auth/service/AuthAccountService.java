@@ -25,7 +25,9 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 인증 계정 가입과 비밀번호 로그인을 처리한다.
@@ -45,6 +47,7 @@ public class AuthAccountService {
     private final ConsentPolicy consentPolicy;
     private final LoginAttemptLimiter loginAttempts;
     private final Clock clock;
+    private final TransactionTemplate loginTransaction;
     private final String dummyPasswordHash;
 
     public AuthAccountService(
@@ -55,7 +58,8 @@ public class AuthAccountService {
             PasswordEncoder passwords,
             ConsentPolicy consentPolicy,
             LoginAttemptLimiter loginAttempts,
-            Clock clock
+            Clock clock,
+            PlatformTransactionManager transactions
     ) {
         this.accounts = accounts;
         this.consents = consents;
@@ -65,6 +69,7 @@ public class AuthAccountService {
         this.consentPolicy = consentPolicy;
         this.loginAttempts = loginAttempts;
         this.clock = clock;
+        this.loginTransaction = new TransactionTemplate(transactions);
         byte[] dummyPassword = new byte[32];
         new SecureRandom().nextBytes(dummyPassword);
         this.dummyPasswordHash = passwords.encode(HexFormat.of().formatHex(dummyPassword));
@@ -94,7 +99,6 @@ public class AuthAccountService {
         return account.id();
     }
 
-    @Transactional
     public TokenPair loginAccount(String email, String password) {
         String normalizedEmail = normalizeEmail(email);
         loginAttempts.checkAttempt(normalizedEmail);
@@ -104,11 +108,37 @@ public class AuthAccountService {
             throw new ApiException(AuthErrorCode.INVALID_CREDENTIALS);
         }
 
-        String upgradedHash = passwords.upgradeEncoding(verifiedHash) ? passwords.encode(password) : null;
         long accountId = credentials.orElseThrow().getId();
-        AuthAccount authenticated = accounts.findByIdForAuthenticationUpdate(accountId)
-                .filter(account -> verifiedHash.equals(account.passwordHash()))
+        TokenPair tokens = issueIfHashUnchanged(accountId, password, verifiedHash);
+        if (tokens != null) {
+            return tokens;
+        }
+
+        // The first transaction has ended and released its lock before verifying the latest hash.
+        String latestHash = accounts.findLoginCredentialsByEmail(normalizedEmail)
+                .filter(current -> current.getId() == accountId)
+                .map(LoginCredentials::getPasswordHash)
                 .orElseThrow(() -> new ApiException(AuthErrorCode.INVALID_CREDENTIALS));
+        if (passwords.matches(password, latestHash)) {
+            tokens = issueIfHashUnchanged(accountId, password, latestHash);
+            if (tokens != null) {
+                return tokens;
+            }
+        }
+        throw new ApiException(AuthErrorCode.INVALID_CREDENTIALS);
+    }
+
+    private TokenPair issueIfHashUnchanged(long accountId, String password, String verifiedHash) {
+        String upgradedHash = passwords.upgradeEncoding(verifiedHash) ? passwords.encode(password) : null;
+        return loginTransaction.execute(status -> issueForVerifiedAccount(accountId, verifiedHash, upgradedHash));
+    }
+
+    private TokenPair issueForVerifiedAccount(long accountId, String verifiedHash, String upgradedHash) {
+        AuthAccount authenticated = accounts.findByIdForAuthenticationUpdate(accountId)
+                .orElseThrow(() -> new ApiException(AuthErrorCode.INVALID_CREDENTIALS));
+        if (!verifiedHash.equals(authenticated.passwordHash())) {
+            return null;
+        }
         if (!authenticated.canAuthenticate()) {
             throw new ApiException(AuthErrorCode.ACCOUNT_BLOCKED);
         }

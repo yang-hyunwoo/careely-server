@@ -500,6 +500,30 @@ class AuthAccountHttpTest {
     }
 
     @Test
+    void concurrentLegacyLoginsBothSucceedWhenOneUpgradesTheHash() throws Exception {
+        String email = "concurrent-legacy@example.com";
+        String legacyHash = Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode(PASSWORD);
+        long userId = accounts.saveAndFlush(AuthAccount.register(email, legacyHash, Instant.now())).id();
+        var verified = new CountDownLatch(2);
+        doAnswer(invocation -> {
+            boolean matches = (boolean) invocation.callRealMethod();
+            verified.countDown();
+            assertThat(verified.await(10, TimeUnit.SECONDS)).isTrue();
+            return matches;
+        }).when(passwords).matches(eq(PASSWORD), eq(legacyHash));
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> appLoginTokens(email));
+            var second = executor.submit(() -> appLoginTokens(email));
+
+            assertThat(first.get(15, TimeUnit.SECONDS).path("refreshToken").asString()).isNotBlank();
+            assertThat(second.get(15, TimeUnit.SECONDS).path("refreshToken").asString()).isNotBlank();
+        }
+        assertThat(accounts.findById(userId).orElseThrow().passwordHash()).startsWith("$argon2id$");
+        assertThat(refreshSessions.findAll()).filteredOn("userId", userId).hasSize(2);
+    }
+
+    @Test
     void changedPasswordHashAfterVerificationPreventsSessionIssuance() throws Exception {
         String email = "login-changed-password@example.com";
         long userId = register(email);
