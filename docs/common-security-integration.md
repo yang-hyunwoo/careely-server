@@ -1,6 +1,6 @@
 # 서비스별 JWT 검증과 보안 오류 응답
 
-> 후속 설계입니다. 아래 연결 절차는 Auth JWKS와 `common-security`, `common-spring`을 도입하고 각 서비스에 보호 API를 구현할 때 적용합니다. 초기 설정에서는 서비스별 실행 및 라우팅까지 구성되어 있습니다.
+> 공통 JWT 검증과 MVC 오류 응답은 `common-security`와 `common-spring`에서 제공합니다. 아래 서비스 연결 절차는 Auth JWKS와 각 서비스의 보호 API를 구현할 때 적용합니다.
 
 `common-security`는 Auth의 JWKS 공개키로 Access JWT를 검증한다.
 `common-spring`의 `ServletSecurityErrorHandler`는 Spring MVC 서비스의 인증 실패를 공통 응답 형식으로 반환한다.

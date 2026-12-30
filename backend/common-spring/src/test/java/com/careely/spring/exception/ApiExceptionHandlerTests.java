@@ -1,0 +1,209 @@
+package com.careely.spring.exception;
+
+import com.careely.spring.dto.response.ApiResponse;
+import com.careely.spring.error.enums.CommonApiErrorCode;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * MVC가 공통 응답 형식과 한국어 검증 메시지를 반환하는지 검증한다.
+ */
+@SpringBootTest(classes = ApiExceptionHandlerTests.TestApplication.class)
+@AutoConfigureMockMvc(addFilters = false)
+class ApiExceptionHandlerTests {
+
+    private final MockMvc mvc;
+
+    @Autowired
+    ApiExceptionHandlerTests(MockMvc mvc) {
+        this.mvc = mvc;
+    }
+
+    @Test
+    void returnsFieldErrorsWithoutRejectedInput() throws Exception {
+        mvc.perform(post("/examples")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.resultCode").value("ERROR"))
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.data[0].field").value("name"))
+                .andExpect(jsonPath("$.data[0].message").value("필수 입력 항목입니다."));
+    }
+
+    @Test
+    void interpolatesValidationConstraintArguments() throws Exception {
+        mvc.perform(post("/names")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"a\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data[0].message").value("길이는 2자 이상 4자 이하여야 합니다."));
+    }
+
+    @Test
+    void resolvesServiceSpecificValidationMessage() throws Exception {
+        mvc.perform(post("/service-names")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data[0].message").value("서비스 필수 항목입니다."));
+    }
+
+    @Test
+    void overridesCommonValidationMessageInService() throws Exception {
+        mvc.perform(post("/emails")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"invalid\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data[0].message").value("서비스 이메일 형식을 확인해 주세요."));
+    }
+
+    @Test
+    void returnsSafeMessageForMalformedJson() throws Exception {
+        mvc.perform(post("/examples")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.message").value("요청 내용을 확인해 주세요."));
+    }
+
+    @Test
+    void mapsApiExceptionToItsStatusAndCode() throws Exception {
+        mvc.perform(post("/examples")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"forbidden\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+    }
+
+    @Test
+    void hidesUnexpectedExceptionDetails() throws Exception {
+        mvc.perform(post("/examples")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"failure\"}"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.errorCode").value("INTERNAL_ERROR"))
+                .andExpect(jsonPath("$.message").value("요청을 처리하지 못했습니다."));
+    }
+
+    @Test
+    void preservesNotFoundStatus() throws Exception {
+        mvc.perform(get("/missing"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
+    }
+
+    @Test
+    void preservesMethodNotAllowedStatus() throws Exception {
+        mvc.perform(get("/examples"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string("Allow", "POST"))
+                .andExpect(jsonPath("$.errorCode").value("METHOD_NOT_ALLOWED"));
+    }
+
+    @Test
+    void preservesUnsupportedMediaTypeStatus() throws Exception {
+        mvc.perform(post("/examples").contentType(MediaType.TEXT_PLAIN).content("name"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+    }
+
+    /**
+     * 공통 MVC 자동 설정을 불러오는 테스트 애플리케이션이다.
+     */
+    @SpringBootConfiguration
+    @EnableAutoConfiguration
+    @Import(ExampleController.class)
+    static class TestApplication {
+    }
+
+    /**
+     * 검증 오류와 API 예외를 재현하는 테스트용 요청 경로다.
+     */
+    @RestController
+    static class ExampleController {
+
+        @PostMapping("/examples")
+        ApiResponse<String> createExample(@Valid @RequestBody ExampleRequest request) {
+            if ("forbidden".equals(request.name())) {
+                throw new ApiException(CommonApiErrorCode.FORBIDDEN);
+            }
+            if ("failure".equals(request.name())) {
+                throw new IllegalStateException("sensitive failure detail");
+            }
+            return ApiResponse.success("생성했습니다.", request.name());
+        }
+
+        @PostMapping("/names")
+        ApiResponse<String> createName(@Valid @RequestBody NameRequest request) {
+            return ApiResponse.success("생성했습니다.", request.name());
+        }
+
+        @PostMapping("/service-names")
+        ApiResponse<String> createServiceName(@Valid @RequestBody ServiceNameRequest request) {
+            return ApiResponse.success("생성했습니다.", request.name());
+        }
+
+        @PostMapping("/emails")
+        ApiResponse<String> createEmail(@Valid @RequestBody EmailRequest request) {
+            return ApiResponse.success("생성했습니다.", request.email());
+        }
+    }
+
+    /**
+     * 필수 입력 검증을 위한 요청이다.
+     */
+    record ExampleRequest(
+        @NotBlank
+        String name
+    ) {
+    }
+
+    /**
+     * 검증 메시지에 길이 제약이 보간되는지 확인하는 요청이다.
+     */
+    record NameRequest(
+        @Size(min = 2, max = 4)
+        String name
+    ) {
+    }
+
+    /**
+     * 서비스 전용 검증 메시지 키를 사용하는 요청이다.
+     */
+    record ServiceNameRequest(
+        @NotBlank(message = "{validation.service.required}")
+        String name
+    ) {
+    }
+
+    /**
+     * 서비스에서 공통 이메일 검증 메시지를 덮어쓰는지 확인하는 요청이다.
+     */
+    record EmailRequest(
+        @Email
+        String email
+    ) {
+    }
+}
