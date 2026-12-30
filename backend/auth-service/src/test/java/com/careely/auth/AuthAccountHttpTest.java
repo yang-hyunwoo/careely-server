@@ -134,7 +134,7 @@ class AuthAccountHttpTest {
         var account = accounts.findByEmail("new@example.com").orElseThrow();
         assertThat(account.id()).isEqualTo(accountId);
         assertThat(passwords.matches(PASSWORD, account.passwordHash())).isTrue();
-        assertThat(account.passwordHash()).isNotEqualTo(PASSWORD);
+        assertThat(account.passwordHash()).startsWith("$argon2id$v=19$m=19456,t=2,p=1$");
         assertThat(consents.findAll()).filteredOn("userId", accountId).hasSize(4);
 
         var event = outbox.findAll().stream()
