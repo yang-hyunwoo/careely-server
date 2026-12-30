@@ -5,6 +5,7 @@ import java.util.Map;
 
 import com.careely.auth.repository.AuthAccountRepository;
 import com.careely.auth.token.AuthRole;
+import com.careely.auth.token.AuthenticatedAccountJwt;
 import com.careely.auth.token.JwtKeyRing;
 import com.careely.auth.token.JwtTokenService;
 import com.careely.security.jwt.AccessJwtDecoders;
@@ -57,13 +58,10 @@ public class JwtConfiguration {
             long userId = Long.parseLong(jwt.getSubject());
             AuthRole role = AuthRole.valueOf(jwt.getClaimAsString("role"));
             int version = ((Number) jwt.getClaims().get("auth_version")).intValue();
-            boolean current = accounts.findById(userId)
+            var authenticated = accounts.findById(userId)
                     .filter(account -> account.matchesAuthentication(role, version))
-                    .isPresent();
-            if (!current) {
-                throw new BadJwtException("Account authentication state does not match");
-            }
-            return jwt;
+                    .orElseThrow(() -> new BadJwtException("Account authentication state does not match"));
+            return new AuthenticatedAccountJwt(jwt, authenticated.id(), authenticated.email(), authenticated.role());
         };
     }
 }

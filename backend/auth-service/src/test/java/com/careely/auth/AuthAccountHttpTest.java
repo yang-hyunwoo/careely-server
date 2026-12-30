@@ -56,6 +56,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -445,10 +446,11 @@ class AuthAccountHttpTest {
     }
 
     @Test
-    void currentAccountReturnsIdentityFromAuthenticatedSubject() throws Exception {
+    void currentAccountReturnsAuthenticatedIdentityWithOneAccountLookup() throws Exception {
         String email = "current-account@example.com";
         long accountId = register(email);
         String accessToken = appLoginTokens(email).path("accessToken").asString();
+        clearInvocations(accounts);
 
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk())
@@ -456,6 +458,7 @@ class AuthAccountHttpTest {
                 .andExpect(jsonPath("$.data.email").value(email))
                 .andExpect(jsonPath("$.data.role").value("USER"))
                 .andExpect(jsonPath("$.data.passwordHash").doesNotExist());
+        verify(accounts).findById(accountId);
     }
 
     @Test

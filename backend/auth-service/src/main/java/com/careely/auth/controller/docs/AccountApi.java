@@ -3,6 +3,7 @@ package com.careely.auth.controller.docs;
 import com.careely.auth.dto.request.RegisterRequest;
 import com.careely.auth.dto.response.CurrentAccountResponse;
 import com.careely.auth.dto.response.RegisterResponse;
+import com.careely.auth.token.AuthenticatedAccountJwt;
 import com.careely.spring.dto.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -10,7 +11,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.oauth2.jwt.Jwt;
 
 /**
  * 이메일 회원가입과 인증된 본인 계정 조회의 API 계약이다.
@@ -25,7 +25,7 @@ public interface AccountApi {
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
                 description = "Access JWT 누락·만료 또는 현재 계정의 인증 상태와 불일치")
     })
-    ApiResponse<CurrentAccountResponse> getCurrentAccount(@Parameter(hidden = true) Jwt accessToken);
+    ApiResponse<CurrentAccountResponse> getCurrentAccount(@Parameter(hidden = true) AuthenticatedAccountJwt account);
 
     @Operation(summary = "이메일 회원가입", description = "인증 계정과 약관 동의를 저장하고 Member 프로필 생성을 요청합니다.")
     @ApiResponses({
