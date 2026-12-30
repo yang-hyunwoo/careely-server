@@ -6,6 +6,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
+import org.springframework.security.authentication.AuthenticationTrustResolver;
+import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -18,6 +24,7 @@ import java.io.IOException;
 @RestControllerAdvice
 public final class MethodAccessDeniedAdvice {
 
+    private final AuthenticationTrustResolver trustResolver = new AuthenticationTrustResolverImpl();
     private final ServletSecurityErrorHandler errorHandler;
 
     public MethodAccessDeniedAdvice(ServletSecurityErrorHandler errorHandler) {
@@ -30,6 +37,20 @@ public final class MethodAccessDeniedAdvice {
         HttpServletResponse response,
         AccessDeniedException exception
     ) throws IOException, ServletException {
-        errorHandler.handle(request, response, exception);
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (trustResolver.isAuthenticated(authentication)) {
+            errorHandler.handle(request, response, exception);
+            return;
+        }
+        errorHandler.commence(request, response, new InsufficientAuthenticationException("Authentication required"));
+    }
+
+    @ExceptionHandler(AuthenticationCredentialsNotFoundException.class)
+    public void handleMissingAuthentication(
+        HttpServletRequest request,
+        HttpServletResponse response,
+        AuthenticationCredentialsNotFoundException exception
+    ) throws IOException, ServletException {
+        errorHandler.commence(request, response, exception);
     }
 }

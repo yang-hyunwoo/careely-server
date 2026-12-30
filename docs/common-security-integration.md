@@ -29,8 +29,9 @@ http.exceptionHandling(exceptions -> exceptions
 
 `exceptionHandling`은 인증 정보가 없는 요청과 URL 권한 실패를 처리한다.
 `oauth2ResourceServer`의 처리기는 Bearer 필터에서 토큰을 읽거나 검증하는 중 발생한 실패에도 공통 응답을 반환한다.
-서비스에 `@EnableMethodSecurity`가 설정돼 있으면 MVC 실행 중 `@PreAuthorize` 거부는
-공통 보안 응답으로 처리된다.
+서비스에 `@EnableMethodSecurity`가 설정돼 있으면 URL 규칙이 `permitAll`이어도
+`@PreAuthorize`가 메서드 호출을 제한할 수 있다. 이때 미인증 요청은 공통 401 응답과
+`WWW-Authenticate`를, 권한이 부족한 인증 요청은 공통 403 응답을 받는다.
 
 Auth의 JWKS 경로는 `/api/auth/.well-known/jwks.json`이다.
 기본 발급자와 Access 대상은 각각 `careely-auth`, `careely-api`이며 환경별 설정과 일치해야 한다.

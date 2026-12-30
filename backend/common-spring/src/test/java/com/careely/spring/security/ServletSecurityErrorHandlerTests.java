@@ -91,8 +91,16 @@ class ServletSecurityErrorHandlerTests {
     }
 
     @Test
+    void returnsUnauthorizedWhenMethodRequiresRoleAndRequestIsAnonymous() throws Exception {
+        mvc.perform(get("/method-admin"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer")))
+                .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+    }
+
+    @Test
     @WithMockUser(roles = "USER")
-    void returnsCommonResponseForMethodAccessDenied() throws Exception {
+    void returnsForbiddenWhenMethodRequiresRoleAndAuthenticatedUserLacksIt() throws Exception {
         mvc.perform(get("/method-admin"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
@@ -166,6 +174,7 @@ class ServletSecurityErrorHandlerTests {
             ServletSecurityErrorHandler errorHandler
         ) throws Exception {
             return http.authorizeHttpRequests(authorize -> authorize
+                            .requestMatchers("/method-admin").permitAll()
                             .requestMatchers("/admin").hasRole("ADMIN")
                             .anyRequest().authenticated())
                     .exceptionHandling(exceptions -> exceptions
