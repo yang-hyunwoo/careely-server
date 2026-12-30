@@ -18,11 +18,11 @@ public final class AccountResponseMapper {
         return new RegisterResponse(accountId, MemberProfileStatus.PENDING);
     }
 
-    public static TokenResponse toAppLoginResponse(TokenPair tokens) {
+    public static TokenResponse toAppTokenResponse(TokenPair tokens) {
         return new TokenResponse(tokens.accessToken(), tokens.refreshToken(), "Bearer");
     }
 
-    public static WebTokenResponse toWebLoginResponse(TokenPair tokens) {
+    public static WebTokenResponse toWebTokenResponse(TokenPair tokens) {
         return new WebTokenResponse(tokens.accessToken(), "Bearer");
     }
 }

@@ -3,7 +3,7 @@ package com.careely.auth.service;
 import com.careely.spring.error.ApiErrorCode;
 
 /**
- * 회원가입과 로그인에서 사용하는 Auth 전용 오류 코드다.
+ * 회원가입과 세션 인증에서 사용하는 Auth 전용 오류 코드다.
  */
 public enum AuthErrorCode implements ApiErrorCode {
     INVALID_REGISTRATION("INVALID_REGISTRATION", "회원가입 입력을 확인해 주세요.", 400),
@@ -13,7 +13,8 @@ public enum AuthErrorCode implements ApiErrorCode {
     INVALID_CREDENTIALS("INVALID_CREDENTIALS", "이메일 또는 비밀번호가 올바르지 않습니다.", 401),
     LOGIN_RATE_LIMITED("LOGIN_RATE_LIMITED", "로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요.", 429),
     LOGIN_LIMIT_UNAVAILABLE("LOGIN_LIMIT_UNAVAILABLE", "로그인을 일시적으로 처리할 수 없습니다.", 503),
-    ACCOUNT_BLOCKED("ACCOUNT_BLOCKED", "현재 로그인할 수 없는 계정입니다.", 403);
+    ACCOUNT_BLOCKED("ACCOUNT_BLOCKED", "현재 로그인할 수 없는 계정입니다.", 403),
+    INVALID_REFRESH_TOKEN("INVALID_REFRESH_TOKEN", "재로그인이 필요합니다.", 401);
 
     private final String code;
     private final String message;

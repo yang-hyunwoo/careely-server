@@ -9,6 +9,8 @@ import java.util.Date;
 import java.util.List;
 
 import com.careely.auth.config.JwtProperties;
+import com.careely.auth.domain.AuthAccount;
+import com.careely.auth.repository.AuthAccountRepository;
 import com.careely.auth.token.AuthRole;
 import com.careely.auth.token.JwtKeyRing;
 import com.careely.auth.token.JwtTokenService;
@@ -61,6 +63,9 @@ class AuthJwtIntegrationTest {
     @Autowired
     private JwtTokenService tokens;
 
+    @Autowired
+    private AuthAccountRepository accounts;
+
     @DynamicPropertySource
     static void jwtKeys(DynamicPropertyRegistry registry) {
         registry.add("careely.auth.jwt.active-kid", ACTIVE_KEY::getKeyID);
@@ -93,7 +98,9 @@ class AuthJwtIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/auth/register'].post.responses['202'].content").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/app/login'].post.responses['200'].content").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/web/login'].post.responses['200'].content").exists())
-                .andExpect(jsonPath("$.paths['/api/auth/csrf'].get.responses['200'].content").exists());
+                .andExpect(jsonPath("$.paths['/api/auth/csrf'].get.responses['200'].content").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/app/refresh'].post.responses['200'].content").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/web/refresh'].post.responses['200'].content").exists());
     }
 
     @Test
@@ -119,7 +126,8 @@ class AuthJwtIntegrationTest {
         String refresh = tokens.createRefreshToken(SUBJECT, AuthRole.USER, 0);
         mvc.perform(get(PRIVATE_PATH).header("Authorization", "Bearer " + refresh))
                 .andExpect(status().isUnauthorized());
-        String access = tokens.createAccessToken(SUBJECT, AuthRole.USER, 0);
+        long userId = accounts.save(AuthAccount.register("bearer-test@example.com", "unused", Instant.now())).id();
+        String access = tokens.createAccessToken(userId, AuthRole.USER, 0);
         mvc.perform(get(PRIVATE_PATH).header("Authorization", "Bearer " + access))
                 .andExpect(status().isNotFound());
     }
@@ -152,10 +160,11 @@ class AuthJwtIntegrationTest {
 
     @Test
     void acceptsRotatedSigningKeyAndRejectsExpiredOrMissingExpiration() throws Exception {
+        long userId = accounts.save(AuthAccount.register("previous-key@example.com", "unused", Instant.now())).id();
         var claims = new JWTClaimsSet.Builder()
                 .issuer("careely-auth")
                 .audience("careely-api")
-                .subject(Long.toString(SUBJECT))
+                .subject(Long.toString(userId))
                 .claim("role", "USER")
                 .claim("auth_version", 0)
                 .claim("token_use", "access");
@@ -169,6 +178,29 @@ class AuthJwtIntegrationTest {
                 .andExpect(status().isUnauthorized());
         mvc.perform(get(PRIVATE_PATH).header("Authorization", "Bearer " + valid))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void refreshRequiresUnexpiredTokenWithRefreshAudienceAndUse() throws Exception {
+        Instant now = Instant.now();
+        var claims = new JWTClaimsSet.Builder()
+                .issuer("careely-auth")
+                .audience("careely-auth")
+                .subject(Long.toString(SUBJECT))
+                .issueTime(Date.from(now.minusSeconds(60)))
+                .expirationTime(Date.from(now.plusSeconds(120)))
+                .claim("role", "USER")
+                .claim("auth_version", 0)
+                .claim("token_use", "refresh");
+
+        var identity = tokens.verifyRefreshToken(signWithPreviousKey(claims.build()));
+        assertThat(identity.userId()).isEqualTo(SUBJECT);
+        assertThatIllegalArgumentException().isThrownBy(() -> tokens.verifyRefreshToken(
+                signWithPreviousKey(claims.expirationTime(Date.from(now.minusSeconds(1))).build())));
+        claims.expirationTime(Date.from(now.plusSeconds(120))).audience("careely-api");
+        assertThatIllegalArgumentException().isThrownBy(() -> tokens.verifyRefreshToken(signWithPreviousKey(claims.build())));
+        claims.audience("careely-auth").claim("token_use", "access");
+        assertThatIllegalArgumentException().isThrownBy(() -> tokens.verifyRefreshToken(signWithPreviousKey(claims.build())));
     }
 
     private static String signWithPreviousKey(JWTClaimsSet claims) throws JOSEException {

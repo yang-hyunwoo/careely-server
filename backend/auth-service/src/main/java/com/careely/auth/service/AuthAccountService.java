@@ -1,8 +1,5 @@
 package com.careely.auth.service;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
@@ -15,16 +12,14 @@ import java.util.regex.Pattern;
 
 import com.careely.auth.config.ConsentPolicy;
 import com.careely.auth.domain.AuthAccount;
-import com.careely.auth.domain.AuthRefreshSession;
 import com.careely.auth.domain.ConsentAgreement;
 import com.careely.auth.domain.MemberProfileCreationRequested;
 import com.careely.auth.domain.UserConsent;
 import com.careely.auth.domain.enums.ConsentType;
 import com.careely.auth.repository.AuthAccountRepository;
-import com.careely.auth.repository.AuthRefreshSessionRepository;
+import com.careely.auth.repository.AuthAccountRepository.LoginCredentials;
 import com.careely.auth.repository.MemberProfileOutboxRepository;
 import com.careely.auth.repository.UserConsentRepository;
-import com.careely.auth.token.JwtTokenService;
 import com.careely.spring.exception.ApiException;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -45,9 +40,8 @@ public class AuthAccountService {
     private final AuthAccountRepository accounts;
     private final UserConsentRepository consents;
     private final MemberProfileOutboxRepository outbox;
-    private final AuthRefreshSessionRepository refreshSessions;
+    private final SessionTokenIssuer tokenIssuer;
     private final PasswordEncoder passwords;
-    private final JwtTokenService tokens;
     private final ConsentPolicy consentPolicy;
     private final LoginAttemptLimiter loginAttempts;
     private final Clock clock;
@@ -57,9 +51,8 @@ public class AuthAccountService {
             AuthAccountRepository accounts,
             UserConsentRepository consents,
             MemberProfileOutboxRepository outbox,
-            AuthRefreshSessionRepository refreshSessions,
+            SessionTokenIssuer tokenIssuer,
             PasswordEncoder passwords,
-            JwtTokenService tokens,
             ConsentPolicy consentPolicy,
             LoginAttemptLimiter loginAttempts,
             Clock clock
@@ -67,9 +60,8 @@ public class AuthAccountService {
         this.accounts = accounts;
         this.consents = consents;
         this.outbox = outbox;
-        this.refreshSessions = refreshSessions;
+        this.tokenIssuer = tokenIssuer;
         this.passwords = passwords;
-        this.tokens = tokens;
         this.consentPolicy = consentPolicy;
         this.loginAttempts = loginAttempts;
         this.clock = clock;
@@ -106,23 +98,20 @@ public class AuthAccountService {
     public TokenPair loginAccount(String email, String password) {
         String normalizedEmail = normalizeEmail(email);
         loginAttempts.checkAttempt(normalizedEmail);
-        var account = accounts.findByEmail(normalizedEmail);
-        String passwordHash = account.map(AuthAccount::passwordHash).orElse(dummyPasswordHash);
-        if (!passwords.matches(password, passwordHash) || account.isEmpty()) {
+        var credentials = accounts.findLoginCredentialsByEmail(normalizedEmail);
+        String verifiedHash = credentials.map(LoginCredentials::getPasswordHash).orElse(dummyPasswordHash);
+        if (!passwords.matches(password, verifiedHash) || credentials.isEmpty()) {
             throw new ApiException(AuthErrorCode.INVALID_CREDENTIALS);
         }
 
-        AuthAccount authenticated = account.orElseThrow();
+        long accountId = credentials.orElseThrow().getId();
+        AuthAccount authenticated = accounts.findByIdForAuthenticationUpdate(accountId)
+                .filter(account -> verifiedHash.equals(account.passwordHash()))
+                .orElseThrow(() -> new ApiException(AuthErrorCode.INVALID_CREDENTIALS));
         if (!authenticated.canAuthenticate()) {
             throw new ApiException(AuthErrorCode.ACCOUNT_BLOCKED);
         }
-        String accessToken = tokens.createAccessToken(
-                authenticated.id(), authenticated.role(), authenticated.authVersion());
-        var refreshToken = tokens.issueRefreshToken(
-                authenticated.id(), authenticated.role(), authenticated.authVersion());
-        refreshSessions.save(new AuthRefreshSession(authenticated, hashToken(refreshToken.value()),
-                refreshToken.issuedAt(), refreshToken.expiresAt()));
-        return new TokenPair(accessToken, refreshToken.value());
+        return tokenIssuer.issueFor(authenticated);
     }
 
     private AuthAccount persistAccount(String email, String password, Instant now) {
@@ -156,14 +145,5 @@ public class AuthAccountService {
             throw new ApiException(AuthErrorCode.INVALID_EMAIL);
         }
         return normalized;
-    }
-
-    private String hashToken(String token) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.US_ASCII));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is unavailable", exception);
-        }
     }
 }
