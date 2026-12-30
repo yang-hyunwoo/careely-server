@@ -17,6 +17,7 @@ import com.careely.auth.domain.MemberProfileCreationRequested;
 import com.careely.auth.domain.UserConsent;
 import com.careely.auth.domain.enums.ConsentType;
 import com.careely.auth.repository.AuthAccountRepository;
+import com.careely.auth.repository.AuthAccountRepository.LoginCredentials;
 import com.careely.auth.repository.MemberProfileOutboxRepository;
 import com.careely.auth.repository.UserConsentRepository;
 import com.careely.spring.exception.ApiException;
@@ -97,13 +98,16 @@ public class AuthAccountService {
     public TokenPair loginAccount(String email, String password) {
         String normalizedEmail = normalizeEmail(email);
         loginAttempts.checkAttempt(normalizedEmail);
-        var account = accounts.findByEmailForAuthenticationUpdate(normalizedEmail);
-        String passwordHash = account.map(AuthAccount::passwordHash).orElse(dummyPasswordHash);
-        if (!passwords.matches(password, passwordHash) || account.isEmpty()) {
+        var credentials = accounts.findLoginCredentialsByEmail(normalizedEmail);
+        String verifiedHash = credentials.map(LoginCredentials::getPasswordHash).orElse(dummyPasswordHash);
+        if (!passwords.matches(password, verifiedHash) || credentials.isEmpty()) {
             throw new ApiException(AuthErrorCode.INVALID_CREDENTIALS);
         }
 
-        AuthAccount authenticated = account.orElseThrow();
+        long accountId = credentials.orElseThrow().getId();
+        AuthAccount authenticated = accounts.findByIdForAuthenticationUpdate(accountId)
+                .filter(account -> verifiedHash.equals(account.passwordHash()))
+                .orElseThrow(() -> new ApiException(AuthErrorCode.INVALID_CREDENTIALS));
         if (!authenticated.canAuthenticate()) {
             throw new ApiException(AuthErrorCode.ACCOUNT_BLOCKED);
         }

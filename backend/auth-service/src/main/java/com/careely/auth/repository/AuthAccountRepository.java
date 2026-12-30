@@ -21,7 +21,14 @@ public interface AuthAccountRepository extends JpaRepository<AuthAccount, Long> 
     @Query("select account from AuthAccount account where account.id = :id")
     Optional<AuthAccount> findByIdForAuthenticationUpdate(long id);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select account from AuthAccount account where account.email = :email")
-    Optional<AuthAccount> findByEmailForAuthenticationUpdate(String email);
+    Optional<LoginCredentials> findLoginCredentialsByEmail(String email);
+
+    /**
+     * 계정 잠금 전에 읽는 비밀번호 검증용 스냅샷이다.
+     */
+    interface LoginCredentials {
+        Long getId();
+
+        String getPasswordHash();
+    }
 }

@@ -43,17 +43,25 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -90,8 +98,11 @@ class AuthAccountHttpTest {
     @Autowired
     private EntityManager entities;
 
-    @Autowired
+    @MockitoSpyBean
     private AuthAccountRepository accounts;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @Autowired
     private UserConsentRepository consents;
@@ -102,7 +113,7 @@ class AuthAccountHttpTest {
     @MockitoSpyBean
     private AuthRefreshSessionRepository refreshSessions;
 
-    @Autowired
+    @MockitoSpyBean
     private PasswordEncoder passwords;
 
     @MockitoSpyBean
@@ -447,6 +458,76 @@ class AuthAccountHttpTest {
     private void expectInvalidRefresh(String token) throws Exception {
         mvc.perform(appRefresh(token)).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.errorCode").value("INVALID_REFRESH_TOKEN"));
+    }
+
+    @Test
+    void unknownAccountAndWrongPasswordBothCheckAHashWithoutLocking() throws Exception {
+        long userId = register("no-lock@example.com");
+        String wrongPassword = "incorrect-password";
+
+        for (String email : List.of("no-lock@example.com", "missing-no-lock@example.com")) {
+            mvc.perform(post(APP_LOGIN).contentType(MediaType.APPLICATION_JSON)
+                            .content(credentials(email, wrongPassword)))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_CREDENTIALS"));
+        }
+
+        verify(passwords, times(2)).matches(eq(wrongPassword), anyString());
+        verify(accounts, never()).findByIdForAuthenticationUpdate(anyLong());
+        assertThat(refreshSessions.findAll()).filteredOn("userId", userId).isEmpty();
+    }
+
+    @Test
+    void changedPasswordHashAfterVerificationPreventsSessionIssuance() throws Exception {
+        String email = "login-changed-password@example.com";
+        long userId = register(email);
+        String newHash = passwords.encode("replacement-password");
+        afterSuccessfulPasswordCheck(() ->
+                entities.createQuery("update AuthAccount account set account.passwordHash = :hash where account.id = :id")
+                        .setParameter("hash", newHash)
+                        .setParameter("id", userId)
+                        .executeUpdate());
+
+        mvc.perform(post(APP_LOGIN).contentType(MediaType.APPLICATION_JSON)
+                        .content(credentials(email, PASSWORD)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("INVALID_CREDENTIALS"));
+
+        verify(accounts).findByIdForAuthenticationUpdate(userId);
+        assertThat(accounts.findById(userId).orElseThrow().passwordHash()).isEqualTo(newHash);
+        assertThat(refreshSessions.findAll()).filteredOn("userId", userId).isEmpty();
+    }
+
+    @Test
+    void accountSuspendedAfterVerificationPreventsSessionIssuance() throws Exception {
+        String email = "login-state-changed@example.com";
+        long userId = register(email);
+        afterSuccessfulPasswordCheck(() ->
+                entities.createQuery("update AuthAccount account set account.status = :status where account.id = :id")
+                        .setParameter("status", AccountStatus.SUSPENDED)
+                        .setParameter("id", userId)
+                        .executeUpdate());
+
+        mvc.perform(post(APP_LOGIN).contentType(MediaType.APPLICATION_JSON)
+                        .content(credentials(email, PASSWORD)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("ACCOUNT_BLOCKED"));
+
+        verify(accounts).findByIdForAuthenticationUpdate(userId);
+        assertThat(accounts.findById(userId).orElseThrow().canAuthenticate()).isFalse();
+        assertThat(refreshSessions.findAll()).filteredOn("userId", userId).isEmpty();
+    }
+
+    private void afterSuccessfulPasswordCheck(Runnable updateAccount) {
+        var concurrentTransaction = new TransactionTemplate(transactions);
+        concurrentTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        doAnswer(invocation -> {
+            boolean matches = (boolean) invocation.callRealMethod();
+            if (matches) {
+                concurrentTransaction.executeWithoutResult(status -> updateAccount.run());
+            }
+            return matches;
+        }).when(passwords).matches(eq(PASSWORD), anyString());
     }
 
     private long register(String email) throws Exception {
