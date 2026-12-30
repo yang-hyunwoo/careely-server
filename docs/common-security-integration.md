@@ -1,6 +1,6 @@
 # 서비스별 JWT 검증과 보안 오류 응답
 
-> 후속 설계입니다. 아래 연결 절차는 Auth JWKS와 `common-security`, `common-spring`을 도입하고 각 서비스에 보호 API를 구현할 때 적용합니다. 초기 설정에서는 서비스별 실행 및 라우팅까지 구성되어 있습니다.
+> 공통 JWT 검증과 MVC 오류 응답은 `common-security`와 `common-spring`에서 제공합니다. 아래 서비스 연결 절차는 Auth JWKS와 각 서비스의 보호 API를 구현할 때 적용합니다.
 
 `common-security`는 Auth의 JWKS 공개키로 Access JWT를 검증한다.
 `common-spring`의 `ServletSecurityErrorHandler`는 Spring MVC 서비스의 인증 실패를 공통 응답 형식으로 반환한다.
@@ -12,8 +12,26 @@
 
 - `AccessJwtDecoders.fromJwkSet(jwksUri, issuer, audience)`로 `JwtDecoder`를 만든다.
 - `AccessJwtAuthenticationConverter.create()`로 `role`을 `ROLE_USER` 또는 `ROLE_ADMIN`에 연결한다.
-- `ServletSecurityErrorHandler` Bean을 `authenticationEntryPoint`와 `accessDeniedHandler`에 지정한다.
+- `ServletSecurityErrorHandler` Bean을 일반 보안 예외 처리와 OAuth2 Resource Server 양쪽에 지정한다.
 - Auth가 발급한 Access JWT만 허용한다. Refresh JWT는 API 인증에 사용하지 않는다.
+
+보호 경로와 권한을 정의하는 서비스의 `SecurityFilterChain`에 다음 설정을 함께 적용한다.
+
+```java
+http.exceptionHandling(exceptions -> exceptions
+        .authenticationEntryPoint(errorHandler)
+        .accessDeniedHandler(errorHandler))
+    .oauth2ResourceServer(resourceServer -> resourceServer
+        .authenticationEntryPoint(errorHandler)
+        .accessDeniedHandler(errorHandler)
+        .jwt(jwt -> jwt.jwtAuthenticationConverter(AccessJwtAuthenticationConverter.create())));
+```
+
+`exceptionHandling`은 인증 정보가 없는 요청과 URL 권한 실패를 처리한다.
+`oauth2ResourceServer`의 처리기는 Bearer 필터에서 토큰을 읽거나 검증하는 중 발생한 실패에도 공통 응답을 반환한다.
+서비스에 `@EnableMethodSecurity`가 설정돼 있으면 URL 규칙이 `permitAll`이어도
+`@PreAuthorize`가 메서드 호출을 제한할 수 있다. 이때 미인증 요청은 공통 401 응답과
+`WWW-Authenticate`를, 권한이 부족한 인증 요청은 공통 403 응답을 받는다.
 
 Auth의 JWKS 경로는 `/api/auth/.well-known/jwks.json`이다.
 기본 발급자와 Access 대상은 각각 `careely-auth`, `careely-api`이며 환경별 설정과 일치해야 한다.

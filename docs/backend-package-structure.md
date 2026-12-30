@@ -99,3 +99,24 @@ public enum AuthProviderEnum {
 - `common-*` 모듈에는 여러 서비스가 실제로 공유하는 계약과 구현만 둔다. 서비스 고유 코드를 옮기지 않는다.
 - 테스트는 `src/test/java`에 프로덕션 코드와 대응하는 패키지 경로로 둔다.
 - 기존 패키지가 이미 역할에 맞게 구성되어 있다면 이름을 일괄 변경하지 않는다.
+
+## 공통 모듈 배치
+
+공통 모듈도 기능과 계층의 책임에 따라 패키지를 나눈다. 아래 경로는 각 모듈의
+`src/main/java/com/careely/<모듈 패키지>`를 기준으로 한다.
+
+| 모듈 | 패키지 | 역할 |
+| --- | --- | --- |
+| `common-core` | `trace` | 요청 ID처럼 Java만으로 처리하는 공통 규칙 |
+| `common-spring` | `dto.response` | 공통 응답 본문과 필드 검증 오류 DTO |
+| `common-spring` | `error`, `error.enums` | 공통 오류 코드 계약과 오류 enum |
+| `common-spring` | `exception` | API 예외와 MVC 예외 응답 처리 |
+| `common-spring` | `security` | MVC 인증·인가 실패 응답 처리 |
+| `common-spring` | `config` | 공통 Bean과 자동 설정 등록 |
+| `common-spring` | `trace` | Servlet 요청 ID와 HTTP 클라이언트 전파 |
+| `common-security` | `jwt` | Access JWT 검증과 인증 권한 변환 |
+| `common-jpa` | `entity` | 여러 서비스에서 상속하는 공통 영속성 모델 |
+| `common-jpa` | `dto.response`, `dto.response.mapper` | 페이지 응답 DTO와 Spring Data `Page` 변환 |
+
+자동 설정 등록 파일은 `META-INF/spring`, 공통 한국어 검증 메시지는
+`com/careely/spring/validation/messages_ko.properties`에 둔다. 테스트 패키지는 대상 구현과 맞춘다.
