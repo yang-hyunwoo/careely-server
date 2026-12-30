@@ -1,6 +1,33 @@
 spring:
   application:
     name: auth-service
+  datasource:
+    url: ${AUTH_DB_URL:jdbc:postgresql://localhost:5432/careely_auth}
+    username: ${AUTH_DB_USERNAME:careely_auth}
+    password: ${AUTH_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  data:
+    redis:
+      host: ${AUTH_REDIS_HOST:localhost}
+      port: ${AUTH_REDIS_PORT:6379}
+      password: ${AUTH_REDIS_PASSWORD:}
+      ssl:
+        enabled: ${AUTH_REDIS_SSL_ENABLED:false}
+      connect-timeout: 2s
+      timeout: 2s
+  kafka:
+    bootstrap-servers: ${AUTH_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
 server:
   port: ${SERVER_PORT:8081}
 management:
@@ -16,6 +43,17 @@ scalar:
 careely:
   auth:
     openapi-enabled: ${AUTH_OPENAPI_ENABLED:false}
+    consent:
+      age-confirmation-version: ${AUTH_AGE_CONFIRMATION_VERSION:}
+      terms-version: ${AUTH_TERMS_VERSION:}
+      privacy-version: ${AUTH_PRIVACY_VERSION:}
+    login-limit:
+      key-prefix: ${AUTH_LOGIN_LIMIT_KEY_PREFIX:careely:auth:login:v1:}
+      max-attempts: ${AUTH_LOGIN_LIMIT_MAX_ATTEMPTS:10}
+      window: ${AUTH_LOGIN_LIMIT_WINDOW:5m}
+      cooldown: ${AUTH_LOGIN_LIMIT_COOLDOWN:5m}
+    outbox:
+      enabled: ${AUTH_OUTBOX_ENABLED:true}
     jwt:
       issuer: ${AUTH_JWT_ISSUER:careely-auth}
       access-audience: ${AUTH_JWT_ACCESS_AUDIENCE:careely-api}

@@ -1,6 +1,6 @@
 # AUTH JWT / JWKS 계약
 
-> 현재 Auth는 내부 JWT 발급, Access Bearer 검증, 공개 JWKS를 제공한다. 회원가입·로그인·재발급·계정 상태 조회와 관련 운영 절차는 후속 설계다.
+> 현재 Auth는 회원가입, 앱·웹 로그인, Access Bearer 검증, 공개 JWKS를 제공한다. Refresh 토큰 재발급 및 보호 API의 계정 상태 재조회는 후속 설계다.
 
 AUTH는 RS256으로 Access 및 Refresh JWT를 발급한다. 서버 내부 발급은 `JwtTokenService`를 사용한다.
 
@@ -12,7 +12,7 @@ AUTH는 RS256으로 Access 및 Refresh JWT를 발급한다. 서버 내부 발급
 | `iss` | `careely-auth` (환경별 `AUTH_JWT_ISSUER`) |
 | Access `aud` | `careely-api` (환경별 `AUTH_JWT_ACCESS_AUDIENCE`) |
 | Refresh `aud` | `careely-auth` (환경별 `AUTH_JWT_REFRESH_AUDIENCE`) |
-| `sub` | Auth `users.id`의 UUID 문자열 |
+| `sub` | 양수 Auth `users.id`(BIGINT)의 정규 10진수 문자열 |
 | `role` | `USER` 또는 `ADMIN` |
 | `token_use` | `access` 또는 `refresh` |
 | `auth_version` | 계정의 인증 버전. 신규 계정은 0 |
@@ -20,13 +20,17 @@ AUTH는 RS256으로 Access 및 Refresh JWT를 발급한다. 서버 내부 발급
 
 검증 시 `kid`로 JWKS의 공개키를 고르고 RS256 서명, `iss`, 해당 토큰 용도의 `aud`, `token_use`, `sub`, `role`, `auth_version`, `exp`를 확인한다. Access만 API 요청에 허용한다. Refresh는 AUTH의 재발급 경로에서만 사용한다.
 
-AUTH의 로그인·재발급은 `ACTIVE` 계정만 허용한다. Refresh 토큰은 해시만 DB에 저장하고 최초 사용 때 소비 처리하여 재사용을 차단한다. 재발급과 AUTH 보호 API는 현재 계정 상태·역할·`auth_version`을 다시 조회한다. 다른 서비스의 Access JWT 검증에는 아직 계정 상태·`auth_version`의 실시간 조회가 연결되지 않아 기존 Access 토큰은 만료 전까지 다른 서비스에서 통과할 수 있다. 공통 Security/Gateway 연동이 필요하다.
+AUTH 로그인은 `ACTIVE` 계정만 허용한다. 이메일·비밀번호가 일치하지 않으면 `401 INVALID_CREDENTIALS`, 맞는 비밀번호로 비활성 계정에 로그인하면 `403 ACCOUNT_BLOCKED`를 반환한다. 로그인 시 Refresh 토큰의 원문은 응답에만 사용하고 해시와 발급 조건을 Auth DB에 저장한다.
+
+후속 재발급은 `ACTIVE` 계정만 허용한다. Refresh 토큰은 해시만 DB에 저장하고 최초 사용 때 소비 처리하여 재사용을 차단한다. 재발급과 AUTH 보호 API는 현재 계정 상태·역할·`auth_version`을 다시 조회한다. 다른 서비스의 Access JWT 검증에는 아직 계정 상태·`auth_version`의 실시간 조회가 연결되지 않아 기존 Access 토큰은 만료 전까지 다른 서비스에서 통과할 수 있다. 공통 Security/Gateway 연동이 필요하다.
 
 앱·웹 비밀번호 로그인은 계정 조회 전에 정규화한 이메일별 시도를 Redis Lua로 원자적으로 집계한다. 기본값은 5분 동안 10회 허용, 11번째부터 5분 차단이며 성공한 로그인도 시도 횟수에 포함한다. 한도 초과는 `429 LOGIN_RATE_LIMITED`와 `Retry-After` 초 단위 헤더를 반환한다. Redis를 사용할 수 없으면 로그인은 `503 LOGIN_LIMIT_UNAVAILABLE`로 중단한다. Redis 키에는 이메일 원문 대신 SHA-256 지문을 사용한다. `AUTH_LOGIN_LIMIT_MAX_ATTEMPTS`, `AUTH_LOGIN_LIMIT_WINDOW`, `AUTH_LOGIN_LIMIT_COOLDOWN`, `AUTH_LOGIN_LIMIT_KEY_PREFIX`로 정책을 조정한다. 운영에서는 `AUTH_REDIS_HOST`, `AUTH_REDIS_PORT`, 필요 시 `AUTH_REDIS_PASSWORD`를 설정하며 TLS 사용 여부는 `AUTH_REDIS_SSL_ENABLED`로 지정한다.
 
-회원가입은 필수 `AGE_14_CONFIRMATION`, `TERMS`, `PRIVACY` 동의와 선택 `MARKETING` 동의를 Auth DB에 기록한다. 같은 트랜잭션에서 `MemberProfileCreationRequested` outbox 이벤트를 저장한다. 응답 `202`의 `memberProfileStatus=PENDING`은 응답 시점에 Auth 계정만 생성됐음을 뜻한다. AUTH는 미발행 이벤트를 Kafka `member-profile-creation-requested` 토픽으로 전송하고 broker 확인 후 발행 완료로 표시한다. Member는 이벤트의 `userId`로 프로필을 생성하며 중복 전송은 단일 프로필로 처리한다. Kafka 전송 실패 시 outbox 행은 미발행으로 남아 재시도한다. 운영 토픽은 배포 전에 생성해야 한다.
+회원가입은 필수 `AGE_14_CONFIRMATION`, `TERMS`, `PRIVACY` 동의와 선택 `MARKETING` 동의를 Auth DB에 기록한다. 같은 트랜잭션에서 `MemberProfileCreationRequested` outbox 이벤트를 저장한다. 응답 `202`의 `memberProfileStatus=PENDING`은 응답 시점에 Auth 계정만 생성됐음을 뜻한다. AUTH는 미발행 이벤트를 Kafka `member-profile-creation-requested` 토픽으로 전송하고 broker 확인 후 발행 완료로 표시한다. 이벤트 JSON의 `event_id`와 `userId`는 BIGINT 정수, `schema_version`은 1, `occurred_at`은 UTC 시각 문자열이다. Kafka 파티션 키는 `userId`의 10진수 문자열이다. Member는 이벤트의 `userId`로 프로필을 생성하며 중복 전송은 단일 프로필로 처리한다. Kafka 전송에 실패한 이벤트는 미발행 상태로 유지하고 30초 후 다시 시도한다. 같은 배치의 나머지 이벤트는 계속 발행한다. 운영 토픽은 배포 전에 생성해야 한다.
 
 Refresh 토큰은 1회만 사용한다. 이미 사용한 유효한 Refresh 토큰의 재사용을 감지하면 해당 계정의 남은 Refresh 세션을 폐기하고 `auth_version`을 증가시킨다. Auth의 Access 검증은 이전 버전을 거부하며 재로그인이 필요하다. 다른 서비스의 Access 검증에 계정 상태·버전 확인을 연동하는 작업은 별도다.
+
+이메일은 양끝 공백을 제거하고 소문자로 정규화한다. 동일한 정규화 이메일이 있으면 `409 DUPLICATE_EMAIL`을 반환한다.
 
 필수 동의 문서 버전은 `AUTH_AGE_CONFIRMATION_VERSION`, `AUTH_TERMS_VERSION`, `AUTH_PRIVACY_VERSION`으로 설정한다. 하나라도 비어 있으면 가입 API는 503을 반환하고 계정을 만들지 않는다. 클라이언트가 보낸 필수 동의 버전은 설정값과 일치해야 한다.
 
@@ -34,10 +38,12 @@ Refresh 토큰은 1회만 사용한다. 이미 사용한 유효한 Refresh 토�
 |---|---|
 | `GET /api/auth/.well-known/jwks.json` | 공개 |
 | `POST /api/auth/register` | 공개, 필수 동의 버전 설정 필요 |
-| `POST /api/auth/app/login`, `POST /api/auth/app/refresh` | 공개, 앱 Refresh JWT는 요청 본문 |
+| `POST /api/auth/app/login` | 공개, Access·Refresh JWT는 응답 본문 |
+| `POST /api/auth/app/refresh` | 후속 설계, 앱 Refresh JWT는 요청 본문 |
 | `GET /api/auth/csrf` | 공개, 웹 CSRF 토큰과 HttpOnly CSRF 쿠키 발급 |
-| `POST /api/auth/web/login`, `POST /api/auth/web/refresh` | 공개, CSRF 헤더·쿠키 필수. Refresh JWT는 HttpOnly 쿠키 |
-| `GET /api/auth/me` | Access Bearer JWT 필요 |
+| `POST /api/auth/web/login` | 공개, CSRF 헤더·쿠키 필수. Refresh JWT는 HttpOnly 쿠키 |
+| `POST /api/auth/web/refresh` | 후속 설계, CSRF 헤더·쿠키 필수. Refresh JWT는 HttpOnly 쿠키 |
+| `GET /api/auth/me` | 후속 설계, Access Bearer JWT 필요 |
 
 웹은 `/api/auth/csrf` 응답의 토큰을 `X-XSRF-TOKEN` 헤더에 보내고 CSRF 쿠키를 함께 전송한다. 웹 로그인·재발급 응답 본문에는 Access JWT만 담고 Refresh JWT는 쿠키로만 제공한다. 앱 경로는 쿠키를 사용하지 않는다.
 

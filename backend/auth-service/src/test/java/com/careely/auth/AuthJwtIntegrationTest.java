@@ -7,7 +7,6 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
-import java.util.UUID;
 
 import com.careely.auth.config.JwtProperties;
 import com.careely.auth.token.AuthRole;
@@ -29,6 +28,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -45,6 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 공개 JWKS, 토큰 발급 및 Bearer 인증의 연결을 검증한다.
  */
 @SpringBootTest(properties = "AUTH_OPENAPI_ENABLED=true")
+@ActiveProfiles("test")
 @AutoConfigureMockMvc
 class AuthJwtIntegrationTest {
 
@@ -52,7 +53,7 @@ class AuthJwtIntegrationTest {
     private static final String PRIVATE_PATH = "/api/auth/private";
     private static final RSAKey ACTIVE_KEY = generateKey("current");
     private static final RSAKey PREVIOUS_KEY = generateKey("previous");
-    private static final UUID SUBJECT = UUID.randomUUID();
+    private static final long SUBJECT = 43L;
 
     @Autowired
     private MockMvc mvc;
@@ -88,7 +89,11 @@ class AuthJwtIntegrationTest {
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['" + JWKS_PATH + "'].get.responses['200']").exists())
-                .andExpect(jsonPath("$.components.schemas.JwksResponse.properties.keys").exists());
+                .andExpect(jsonPath("$.components.schemas.JwksResponse.properties.keys").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/register'].post.responses['202'].content").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/app/login'].post.responses['200'].content").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/web/login'].post.responses['200'].content").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/csrf'].get.responses['200'].content").exists());
     }
 
     @Test
@@ -150,7 +155,7 @@ class AuthJwtIntegrationTest {
         var claims = new JWTClaimsSet.Builder()
                 .issuer("careely-auth")
                 .audience("careely-api")
-                .subject(SUBJECT.toString())
+                .subject(Long.toString(SUBJECT))
                 .claim("role", "USER")
                 .claim("auth_version", 0)
                 .claim("token_use", "access");
@@ -181,7 +186,7 @@ class AuthJwtIntegrationTest {
 
         var claims = jwt.getJWTClaimsSet();
         assertThat(claims.getIssuer()).isEqualTo("careely-auth");
-        assertThat(claims.getSubject()).isEqualTo(SUBJECT.toString());
+        assertThat(claims.getSubject()).isEqualTo(Long.toString(SUBJECT));
         assertThat(claims.getAudience()).containsExactly(audience);
         assertThat(claims.getStringClaim("role")).isEqualTo("ADMIN");
         assertThat(claims.getIntegerClaim("auth_version")).isEqualTo(3);
