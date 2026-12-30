@@ -114,6 +114,7 @@ public enum AuthProviderEnum {
 | `common-spring` | `security` | MVC 인증·인가 실패 응답 처리 |
 | `common-spring` | `config` | 공통 Bean과 자동 설정 등록 |
 | `common-spring` | `trace` | Servlet 요청 ID와 HTTP 클라이언트 전파 |
+| `common-kafka` | `event` | 서비스 간 Kafka 토픽 이름 |
 | `common-security` | `jwt` | Access JWT 검증과 인증 권한 변환 |
 | `common-jpa` | `entity` | 여러 서비스에서 상속하는 공통 영속성 모델 |
 | `common-jpa` | `dto.response`, `dto.response.mapper` | 페이지 응답 DTO와 Spring Data `Page` 변환 |

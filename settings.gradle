@@ -12,7 +12,8 @@ rootProject.name = 'careely-server'
     'common-core',
     'common-security',
     'common-spring',
-    'common-jpa'
+    'common-jpa',
+    'common-kafka'
 ].each { service ->
     include service
     project(":${service}").projectDir = file("backend/${service}")
