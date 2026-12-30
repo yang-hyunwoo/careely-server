@@ -1,5 +1,7 @@
 package com.careely.auth;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
@@ -23,6 +25,7 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -114,6 +117,19 @@ class AuthJwtIntegrationTest {
         String access = tokens.createAccessToken(SUBJECT, AuthRole.USER, 0);
         mvc.perform(get(PRIVATE_PATH).header("Authorization", "Bearer " + access))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void loadsPrivateKeyFromFileBeforeInlineValue(@TempDir Path directory) throws Exception {
+        Path keyFile = directory.resolve("signing-key");
+        Files.writeString(keyFile, encodePrivateKey(ACTIVE_KEY) + System.lineSeparator());
+        var settings = new JwtProperties("careely-auth", "careely-api", "careely-auth",
+                Duration.ofMinutes(15), Duration.ofDays(14), "current", "invalid-inline-key",
+                keyFile.toString(), new JWKSet(ACTIVE_KEY.toPublicJWK()).toString());
+        JwtKeyRing keyRing = JwtKeyRing.fromProperties(settings);
+
+        assertThat(keyRing.activeKid()).isEqualTo(ACTIVE_KEY.getKeyID());
+        assertThat(keyRing.signingKey().getEncoded()).isEqualTo(ACTIVE_KEY.toPrivateKey().getEncoded());
     }
 
     @Test
