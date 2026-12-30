@@ -67,6 +67,10 @@ public class AuthAccount {
         return id;
     }
 
+    public String email() {
+        return email;
+    }
+
     public String passwordHash() {
         return passwordHash;
     }

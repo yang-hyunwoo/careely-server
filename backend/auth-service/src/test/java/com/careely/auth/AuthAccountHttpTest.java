@@ -56,6 +56,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -441,6 +442,39 @@ class AuthAccountHttpTest {
             var winner = firstResult.getResponse().getStatus() == 200 ? firstResult : secondResult;
             expectInvalidRefresh(body(winner).path("data").path("refreshToken").asString());
             assertThat(accounts.findById(userId).orElseThrow().authVersion()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void currentAccountReturnsAuthenticatedIdentityWithOneAccountLookup() throws Exception {
+        String email = "current-account@example.com";
+        long accountId = register(email);
+        String accessToken = appLoginTokens(email).path("accessToken").asString();
+        clearInvocations(accounts);
+
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accountId").value(accountId))
+                .andExpect(jsonPath("$.data.email").value(email))
+                .andExpect(jsonPath("$.data.role").value("USER"))
+                .andExpect(jsonPath("$.data.passwordHash").doesNotExist());
+        verify(accounts).findById(accountId);
+    }
+
+    @Test
+    void currentAccountRejectsMissingRefreshAndOutdatedAccessTokens() throws Exception {
+        String email = "current-account-invalid@example.com";
+        long accountId = register(email);
+        mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
+
+        for (String token : List.of(
+                tokens.createRefreshToken(accountId, AuthRole.USER, 0),
+                tokens.createAccessToken(accountId, AuthRole.USER, 1),
+                tokens.createAccessToken(accountId, AuthRole.ADMIN, 0)
+        )) {
+            mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
         }
     }
 
