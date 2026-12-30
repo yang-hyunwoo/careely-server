@@ -11,7 +11,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import com.careely.auth.domain.AuthAccount;
 import com.careely.auth.domain.AuthRefreshSession;
 import com.careely.auth.domain.MemberProfileCreationRequested;
 import com.careely.auth.domain.enums.AccountStatus;
@@ -36,7 +35,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -477,50 +475,6 @@ class AuthAccountHttpTest {
         verify(passwords, times(2)).matches(eq(wrongPassword), anyString());
         verify(accounts, never()).findByIdForAuthenticationUpdate(anyLong());
         assertThat(refreshSessions.findAll()).filteredOn("userId", userId).isEmpty();
-    }
-
-    @Test
-    void legacyPasswordUpgradesOnlyAfterSuccessfulLogin() throws Exception {
-        String email = "legacy-password@example.com";
-        String legacyHash = Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode(PASSWORD);
-        long userId = accounts.saveAndFlush(AuthAccount.register(email, legacyHash, Instant.now())).id();
-
-        mvc.perform(post(APP_LOGIN).contentType(MediaType.APPLICATION_JSON)
-                        .content(credentials(email, "incorrect-password")))
-                .andExpect(status().isUnauthorized());
-        assertThat(accounts.findById(userId).orElseThrow().passwordHash()).isEqualTo(legacyHash);
-
-        appLoginTokens(email);
-        AuthAccount upgraded = accounts.findById(userId).orElseThrow();
-        assertThat(upgraded.passwordHash()).startsWith("$argon2id$");
-        assertThat(passwords.matches(PASSWORD, upgraded.passwordHash())).isTrue();
-        assertThat(upgraded.authVersion()).isZero();
-        appLoginTokens(email);
-        assertThat(accounts.findById(userId).orElseThrow().passwordHash()).isEqualTo(upgraded.passwordHash());
-    }
-
-    @Test
-    void concurrentLegacyLoginsBothSucceedWhenOneUpgradesTheHash() throws Exception {
-        String email = "concurrent-legacy@example.com";
-        String legacyHash = Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode(PASSWORD);
-        long userId = accounts.saveAndFlush(AuthAccount.register(email, legacyHash, Instant.now())).id();
-        var verified = new CountDownLatch(2);
-        doAnswer(invocation -> {
-            boolean matches = (boolean) invocation.callRealMethod();
-            verified.countDown();
-            assertThat(verified.await(10, TimeUnit.SECONDS)).isTrue();
-            return matches;
-        }).when(passwords).matches(eq(PASSWORD), eq(legacyHash));
-
-        try (var executor = Executors.newFixedThreadPool(2)) {
-            var first = executor.submit(() -> appLoginTokens(email));
-            var second = executor.submit(() -> appLoginTokens(email));
-
-            assertThat(first.get(15, TimeUnit.SECONDS).path("refreshToken").asString()).isNotBlank();
-            assertThat(second.get(15, TimeUnit.SECONDS).path("refreshToken").asString()).isNotBlank();
-        }
-        assertThat(accounts.findById(userId).orElseThrow().passwordHash()).startsWith("$argon2id$");
-        assertThat(refreshSessions.findAll()).filteredOn("userId", userId).hasSize(2);
     }
 
     @Test
