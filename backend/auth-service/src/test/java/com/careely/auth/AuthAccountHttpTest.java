@@ -444,6 +444,37 @@ class AuthAccountHttpTest {
         }
     }
 
+    @Test
+    void currentAccountReturnsIdentityFromAuthenticatedSubject() throws Exception {
+        String email = "current-account@example.com";
+        long accountId = register(email);
+        String accessToken = appLoginTokens(email).path("accessToken").asString();
+
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accountId").value(accountId))
+                .andExpect(jsonPath("$.data.email").value(email))
+                .andExpect(jsonPath("$.data.role").value("USER"))
+                .andExpect(jsonPath("$.data.passwordHash").doesNotExist());
+    }
+
+    @Test
+    void currentAccountRejectsMissingRefreshAndOutdatedAccessTokens() throws Exception {
+        String email = "current-account-invalid@example.com";
+        long accountId = register(email);
+        mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
+
+        for (String token : List.of(
+                tokens.createRefreshToken(accountId, AuthRole.USER, 0),
+                tokens.createAccessToken(accountId, AuthRole.USER, 1),
+                tokens.createAccessToken(accountId, AuthRole.ADMIN, 0)
+        )) {
+            mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+        }
+    }
+
     private JsonNode appLoginTokens(String email) throws Exception {
         return body(mvc.perform(post(APP_LOGIN).contentType(MediaType.APPLICATION_JSON)
                         .content(credentials(email, PASSWORD)))

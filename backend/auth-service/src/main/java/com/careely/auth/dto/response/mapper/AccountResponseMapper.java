@@ -1,6 +1,8 @@
 package com.careely.auth.dto.response.mapper;
 
+import com.careely.auth.domain.AuthAccount;
 import com.careely.auth.dto.enums.MemberProfileStatus;
+import com.careely.auth.dto.response.CurrentAccountResponse;
 import com.careely.auth.dto.response.RegisterResponse;
 import com.careely.auth.dto.response.TokenResponse;
 import com.careely.auth.dto.response.WebTokenResponse;
@@ -12,6 +14,10 @@ import com.careely.auth.service.TokenPair;
 public final class AccountResponseMapper {
 
     private AccountResponseMapper() {
+    }
+
+    public static CurrentAccountResponse toCurrentAccountResponse(AuthAccount account) {
+        return new CurrentAccountResponse(account.id(), account.email(), account.role());
     }
 
     public static RegisterResponse toRegisterResponse(long accountId) {

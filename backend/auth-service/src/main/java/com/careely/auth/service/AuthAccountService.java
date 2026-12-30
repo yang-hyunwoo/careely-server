@@ -20,6 +20,8 @@ import com.careely.auth.repository.AuthAccountRepository;
 import com.careely.auth.repository.AuthAccountRepository.LoginCredentials;
 import com.careely.auth.repository.MemberProfileOutboxRepository;
 import com.careely.auth.repository.UserConsentRepository;
+import com.careely.auth.token.AuthRole;
+import com.careely.spring.error.enums.CommonApiErrorCode;
 import com.careely.spring.exception.ApiException;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -68,6 +70,13 @@ public class AuthAccountService {
         byte[] dummyPassword = new byte[32];
         new SecureRandom().nextBytes(dummyPassword);
         this.dummyPasswordHash = passwords.encode(HexFormat.of().formatHex(dummyPassword));
+    }
+
+    @Transactional(readOnly = true)
+    public AuthAccount getCurrentAccount(long accountId, AuthRole tokenRole, int authVersion) {
+        return accounts.findById(accountId)
+                .filter(account -> account.matchesAuthentication(tokenRole, authVersion))
+                .orElseThrow(() -> new ApiException(CommonApiErrorCode.UNAUTHORIZED));
     }
 
     @Transactional

@@ -43,7 +43,9 @@ Refresh 토큰은 1회만 사용한다. 기존 토큰 소비와 새 세션 저�
 | `GET /api/auth/csrf` | 공개, 웹 CSRF 토큰과 HttpOnly CSRF 쿠키 발급 |
 | `POST /api/auth/web/login` | 공개, CSRF 헤더·쿠키 필수. Refresh JWT는 HttpOnly 쿠키 |
 | `POST /api/auth/web/refresh` | 공개, CSRF 헤더·쿠키 필수. 현재·새 Refresh JWT는 HttpOnly 쿠키 |
-| `GET /api/auth/me` | 후속 설계, Access Bearer JWT 필요 |
+| `GET /api/auth/me` | Access Bearer JWT 필요. 현재 계정의 `accountId`, `email`, `role` 반환 |
+
+내 계정 조회는 Access JWT의 `sub`로 Auth 계정을 조회한다. 계정이 없거나 비활성 상태이거나 토큰의 역할 또는 인증 버전이 현재 계정과 다르면 `401 UNAUTHORIZED`를 반환한다.
 
 웹은 `/api/auth/csrf` 응답의 토큰을 `X-XSRF-TOKEN` 헤더에 보내고 CSRF 쿠키를 함께 전송한다. 웹 로그인·재발급 응답 본문에는 Access JWT만 담고 Refresh JWT는 쿠키로만 제공한다. 앱 경로는 쿠키를 사용하지 않는다. 두 재발급 경로 모두 Access Bearer 헤더와 관계없이 Refresh 자격 증명을 사용한다. 앱 본문 필드 오류는 `400 INVALID_REQUEST`, 유효하지 않거나 알 수 없는 Refresh 토큰과 웹 Refresh 쿠키 누락은 `401 INVALID_REFRESH_TOKEN`, 비활성 계정 또는 웹 CSRF 실패는 403을 반환한다.
 
