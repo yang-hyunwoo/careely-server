@@ -26,6 +26,8 @@ Auth 회원가입·로그인을 실행하려면 PostgreSQL, Redis, Kafka를 준�
 
 Auth는 작업 디렉터리의 `.env`를 Java Properties 형식으로 읽습니다. 각 줄을 `KEY=value`로 작성합니다. 실제 프로세스 환경변수가 같은 이름의 `.env` 값보다 우선합니다. `.env`는 Git 추적에서 제외됩니다.
 
+비밀번호에 백슬래시(`\`)가 하나 들어 있다면 `.env`에는 백슬래시를 두 번(`\\`) 적습니다. 예를 들어 가짜 비밀번호 `demo\test`는 `.env`에 `AUTH_DB_PASSWORD=demo\\test`로 적습니다.
+
 | 용도 | 설정 |
 | --- | --- |
 | Auth PostgreSQL | `AUTH_DB_URL`, `AUTH_DB_USERNAME`, `AUTH_DB_PASSWORD` |
