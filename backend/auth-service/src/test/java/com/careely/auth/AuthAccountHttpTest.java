@@ -11,6 +11,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import com.careely.auth.domain.AuthAccount;
 import com.careely.auth.domain.AuthRefreshSession;
 import com.careely.auth.domain.MemberProfileCreationRequested;
 import com.careely.auth.domain.enums.AccountStatus;
@@ -35,6 +36,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -134,7 +136,7 @@ class AuthAccountHttpTest {
         var account = accounts.findByEmail("new@example.com").orElseThrow();
         assertThat(account.id()).isEqualTo(accountId);
         assertThat(passwords.matches(PASSWORD, account.passwordHash())).isTrue();
-        assertThat(account.passwordHash()).isNotEqualTo(PASSWORD);
+        assertThat(account.passwordHash()).startsWith("$argon2id$v=19$m=19456,t=2,p=1$");
         assertThat(consents.findAll()).filteredOn("userId", accountId).hasSize(4);
 
         var event = outbox.findAll().stream()
@@ -475,6 +477,26 @@ class AuthAccountHttpTest {
         verify(passwords, times(2)).matches(eq(wrongPassword), anyString());
         verify(accounts, never()).findByIdForAuthenticationUpdate(anyLong());
         assertThat(refreshSessions.findAll()).filteredOn("userId", userId).isEmpty();
+    }
+
+    @Test
+    void legacyPasswordUpgradesOnlyAfterSuccessfulLogin() throws Exception {
+        String email = "legacy-password@example.com";
+        String legacyHash = Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode(PASSWORD);
+        long userId = accounts.saveAndFlush(AuthAccount.register(email, legacyHash, Instant.now())).id();
+
+        mvc.perform(post(APP_LOGIN).contentType(MediaType.APPLICATION_JSON)
+                        .content(credentials(email, "incorrect-password")))
+                .andExpect(status().isUnauthorized());
+        assertThat(accounts.findById(userId).orElseThrow().passwordHash()).isEqualTo(legacyHash);
+
+        appLoginTokens(email);
+        AuthAccount upgraded = accounts.findById(userId).orElseThrow();
+        assertThat(upgraded.passwordHash()).startsWith("$argon2id$");
+        assertThat(passwords.matches(PASSWORD, upgraded.passwordHash())).isTrue();
+        assertThat(upgraded.authVersion()).isZero();
+        appLoginTokens(email);
+        assertThat(accounts.findById(userId).orElseThrow().passwordHash()).isEqualTo(upgraded.passwordHash());
     }
 
     @Test

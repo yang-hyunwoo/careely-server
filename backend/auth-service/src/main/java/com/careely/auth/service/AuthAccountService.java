@@ -104,12 +104,16 @@ public class AuthAccountService {
             throw new ApiException(AuthErrorCode.INVALID_CREDENTIALS);
         }
 
+        String upgradedHash = passwords.upgradeEncoding(verifiedHash) ? passwords.encode(password) : null;
         long accountId = credentials.orElseThrow().getId();
         AuthAccount authenticated = accounts.findByIdForAuthenticationUpdate(accountId)
                 .filter(account -> verifiedHash.equals(account.passwordHash()))
                 .orElseThrow(() -> new ApiException(AuthErrorCode.INVALID_CREDENTIALS));
         if (!authenticated.canAuthenticate()) {
             throw new ApiException(AuthErrorCode.ACCOUNT_BLOCKED);
+        }
+        if (upgradedHash != null) {
+            authenticated.upgradePasswordHash(upgradedHash, clock.instant());
         }
         return tokenIssuer.issueFor(authenticated);
     }

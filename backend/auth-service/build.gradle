@@ -3,6 +3,7 @@ dependencies {
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-scalar:3.3.1'
     implementation project(':common-spring')
     implementation project(':common-security')
+    runtimeOnly 'org.bouncycastle:bcprov-jdk18on:1.85.2'
 
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-validation'

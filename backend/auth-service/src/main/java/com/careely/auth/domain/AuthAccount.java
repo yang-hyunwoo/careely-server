@@ -87,6 +87,11 @@ public class AuthAccount {
         return canAuthenticate() && role == tokenRole && authVersion == tokenVersion;
     }
 
+    public void upgradePasswordHash(String upgradedHash, Instant now) {
+        passwordHash = upgradedHash;
+        updatedAt = now;
+    }
+
     public void invalidateAuthentication(Instant now) {
         authVersion = Math.incrementExact(authVersion);
         updatedAt = now;
