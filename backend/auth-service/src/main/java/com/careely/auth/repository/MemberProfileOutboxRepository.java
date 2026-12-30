@@ -14,8 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 public interface MemberProfileOutboxRepository extends JpaRepository<MemberProfileCreationRequested, Long> {
 
-    List<MemberProfileCreationRequested> findFirst20ByEventTypeAndStatusOrderByCreatedAtAscIdAsc(
-            String eventType, String status);
+    List<MemberProfileCreationRequested> findFirst20ByEventTypeAndStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAscIdAsc(
+            String eventType, String status, Instant now);
 
     @Modifying
     @Transactional
@@ -25,4 +25,13 @@ public interface MemberProfileOutboxRepository extends JpaRepository<MemberProfi
              where event.id = :id and event.eventType = 'MemberProfileCreationRequested' and event.status = 'PENDING'
             """)
     int markPublished(long id, Instant publishedAt);
+
+    @Modifying
+    @Transactional
+    @Query("""
+            update MemberProfileCreationRequested event
+               set event.nextAttemptAt = :retryAt
+             where event.id = :id and event.status = 'PENDING' and event.nextAttemptAt <= :selectedAt
+            """)
+    void scheduleRetry(long id, Instant selectedAt, Instant retryAt);
 }

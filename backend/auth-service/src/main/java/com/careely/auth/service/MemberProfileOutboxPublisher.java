@@ -1,6 +1,8 @@
 package com.careely.auth.service;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.concurrent.TimeUnit;
 
 import com.careely.auth.domain.MemberProfileCreationRequested;
@@ -25,6 +27,8 @@ public class MemberProfileOutboxPublisher {
     private static final Logger log = LoggerFactory.getLogger(MemberProfileOutboxPublisher.class);
     private static final String TOPIC = "member-profile-creation-requested";
 
+    private static final Duration RETRY_DELAY = Duration.ofSeconds(30);
+
     private final MemberProfileOutboxRepository outbox;
     private final KafkaTemplate<String, String> kafka;
     private final ObjectMapper json;
@@ -44,8 +48,10 @@ public class MemberProfileOutboxPublisher {
 
     @Scheduled(fixedDelay = 1000)
     public void publishPendingRequests() {
-        var pendingEvents = outbox.findFirst20ByEventTypeAndStatusOrderByCreatedAtAscIdAsc(
-                MemberProfileCreationRequested.EVENT_TYPE, "PENDING");
+        Instant selectedAt = clock.instant();
+        var pendingEvents = outbox
+                .findFirst20ByEventTypeAndStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAscIdAsc(
+                        MemberProfileCreationRequested.EVENT_TYPE, "PENDING", selectedAt);
         for (MemberProfileCreationRequested event : pendingEvents) {
             try {
                 kafka.send(TOPIC, event.partitionKey(), json.writeValueAsString(event.eventPayload()))
@@ -57,7 +63,7 @@ public class MemberProfileOutboxPublisher {
             } catch (Exception exception) {
                 log.warn("Member profile event publish failed. eventId={}, errorType={}",
                         event.id(), exception.getClass().getSimpleName());
-                return;
+                outbox.scheduleRetry(event.id(), selectedAt, clock.instant().plus(RETRY_DELAY));
             }
         }
     }

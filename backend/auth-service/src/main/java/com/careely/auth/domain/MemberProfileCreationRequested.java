@@ -47,6 +47,9 @@ public class MemberProfileCreationRequested {
     @Column(nullable = false)
     private Instant createdAt;
 
+    @Column(nullable = false)
+    private Instant nextAttemptAt;
+
     private Instant publishedAt;
 
     protected MemberProfileCreationRequested() {
@@ -55,6 +58,7 @@ public class MemberProfileCreationRequested {
     public MemberProfileCreationRequested(long userId, Instant createdAt) {
         this.aggregateId = userId;
         this.createdAt = createdAt;
+        this.nextAttemptAt = createdAt;
         this.payloadJson = Map.of("userId", userId);
     }
 

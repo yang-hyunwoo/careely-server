@@ -2,7 +2,8 @@ package com.careely.auth;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.util.List;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.concurrent.CompletableFuture;
 
 import com.careely.auth.domain.MemberProfileCreationRequested;
@@ -109,9 +110,10 @@ class AuthAccountHttpTest {
         assertThat(account.passwordHash()).isNotEqualTo(PASSWORD);
         assertThat(consents.findAll()).filteredOn("userId", accountId).hasSize(4);
 
-        var event = findProfileEvents("PENDING").stream()
+        var event = outbox.findAll().stream()
                 .filter(request -> Long.toString(accountId).equals(request.partitionKey()))
                 .findFirst().orElseThrow();
+        assertThat(event).hasFieldOrPropertyWithValue("status", "PENDING");
         assertThat(event.eventPayload()).containsOnlyKeys("event_id", "schema_version", "occurred_at", "userId");
         assertThat(((Number) event.eventPayload().get("userId")).longValue()).isEqualTo(accountId);
     }
@@ -235,21 +237,38 @@ class AuthAccountHttpTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void outboxRemainsPendingUntilBrokerAcknowledgesKafkaMessage() throws Exception {
+    void failedOutboxEventDoesNotBlockAnotherAccountAndIsRetriedAfterDelay() throws Exception {
         outbox.deleteAll();
-        long accountId = register("publisher@example.com");
+        long firstAccountId = register("publisher-first@example.com");
+        long secondAccountId = register("publisher-second@example.com");
+        String firstKey = Long.toString(firstAccountId);
+        String secondKey = Long.toString(secondAccountId);
         KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
-        when(kafka.send(eq(TOPIC), eq(Long.toString(accountId)), any(String.class)))
-                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("broker unavailable")))
+        when(kafka.send(eq(TOPIC), eq(firstKey), any(String.class)))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("broker rejected event")))
                 .thenReturn(CompletableFuture.completedFuture(null));
-        var publisher = new MemberProfileOutboxPublisher(outbox, kafka, json, Clock.systemUTC());
+        when(kafka.send(eq(TOPIC), eq(secondKey), any(String.class)))
+                .thenReturn(CompletableFuture.completedFuture(null));
+        Instant now = Instant.ofEpochSecond(Instant.now().getEpochSecond() + 1);
+        Clock firstAttempt = Clock.fixed(now, ZoneOffset.UTC);
+        var publisher = new MemberProfileOutboxPublisher(outbox, kafka, json, firstAttempt);
 
         publisher.publishPendingRequests();
-        assertThat(findProfileEvents("PENDING")).hasSize(1);
+
+        assertThat(outbox.findAll()).filteredOn(event -> event.partitionKey().equals(firstKey))
+                .singleElement().hasFieldOrPropertyWithValue("status", "PENDING")
+                .hasFieldOrPropertyWithValue("nextAttemptAt", now.plusSeconds(30));
+        assertThat(outbox.findAll()).filteredOn(event -> event.partitionKey().equals(secondKey))
+                .singleElement().hasFieldOrPropertyWithValue("status", "PUBLISHED");
 
         publisher.publishPendingRequests();
-        assertThat(findProfileEvents("PENDING")).isEmpty();
-        assertThat(findProfileEvents("PUBLISHED")).hasSize(1);
+        verify(kafka).send(eq(TOPIC), eq(firstKey), any(String.class));
+
+        Clock retry = Clock.fixed(now.plusSeconds(31), ZoneOffset.UTC);
+        new MemberProfileOutboxPublisher(outbox, kafka, json, retry).publishPendingRequests();
+
+        assertThat(outbox.findAll()).filteredOn(event -> event.partitionKey().equals(firstKey))
+                .singleElement().hasFieldOrPropertyWithValue("status", "PUBLISHED");
     }
 
     @Test
@@ -268,10 +287,6 @@ class AuthAccountHttpTest {
                 .andExpect(jsonPath("$.errorCode").value("ACCOUNT_BLOCKED"));
     }
 
-    private List<MemberProfileCreationRequested> findProfileEvents(String status) {
-        return outbox.findFirst20ByEventTypeAndStatusOrderByCreatedAtAscIdAsc(
-                MemberProfileCreationRequested.EVENT_TYPE, status);
-    }
 
     private long register(String email) throws Exception {
         var response = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
