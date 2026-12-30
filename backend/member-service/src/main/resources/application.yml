@@ -1,9 +1,11 @@
 spring:
+  config:
+    import: "optional:file:./.env[.properties]"
   application:
     name: member-service
   datasource:
-    url: ${MEMBER_DB_URL:jdbc:postgresql://localhost:5432/member}
-    username: ${MEMBER_DB_USERNAME:member}
+    url: ${MEMBER_DB_URL:jdbc:postgresql://127.0.0.1:5438/careely_member}
+    username: ${MEMBER_DB_USERNAME:careely}
     password: ${MEMBER_DB_PASSWORD:}
   jpa:
     open-in-view: false
