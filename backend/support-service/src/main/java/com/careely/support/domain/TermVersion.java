@@ -77,6 +77,10 @@ public class TermVersion {
     }
 
     public String getVersion() {
+        return formatVersion(versionNumber);
+    }
+
+    public static String formatVersion(long versionNumber) {
         return "v1." + versionNumber;
     }
 }

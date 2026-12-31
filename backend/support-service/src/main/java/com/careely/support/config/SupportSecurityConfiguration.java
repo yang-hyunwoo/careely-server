@@ -39,6 +39,7 @@ public class SupportSecurityConfiguration {
                 .authorizeHttpRequests(requests -> {
                     requests.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                             .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/api/support/admin/terms").hasRole("ADMIN")
                             .requestMatchers(HttpMethod.POST, "/api/support/admin/terms",
                                     "/api/support/admin/terms/{id}/publish").hasRole("ADMIN");
                     if (openApiEnabled) {
