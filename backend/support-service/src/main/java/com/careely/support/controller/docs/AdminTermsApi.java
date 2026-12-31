@@ -2,6 +2,7 @@ package com.careely.support.controller.docs;
 
 import com.careely.spring.dto.response.ApiResponse;
 import com.careely.support.dto.request.TermRegistrationRequest;
+import com.careely.support.dto.response.TermListResponse;
 import com.careely.support.dto.response.TermRegistrationResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -13,6 +14,20 @@ import org.springframework.security.oauth2.jwt.Jwt;
 /** 관리자 약관 등록 API의 OpenAPI 계약이다. */
 @Tag(name = "관리자 약관")
 public interface AdminTermsApi {
+
+    @Operation(summary = "관리자 약관 목록 조회",
+        description = "모든 문서 종류의 초안, 게시 중 및 만료 버전을 최신 등록순으로 조회합니다.",
+        security = @SecurityRequirement(name = "bearerAuth"))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "목록 조회 완료")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "잘못된 페이지 파라미터")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "인증 필요")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "현재 활성 관리자 계정 필요")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "관리자 권한 확인 불가")
+    ApiResponse<TermListResponse> listTerms(
+        @Parameter(hidden = true) Jwt jwt,
+        @Parameter(description = "0부터 시작하는 페이지 번호. 기본값은 0입니다.", example = "0") int page,
+        @Parameter(description = "페이지 크기. 기본값은 20이며 1에서 100까지 허용합니다.", example = "20") int size
+    );
 
     @Operation(summary = "관리자 약관 버전 등록",
         description = "문서 종류별로 버전을 할당합니다. 즉시 게시하면 같은 종류의 이전 게시본을 만료합니다.",

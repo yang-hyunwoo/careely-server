@@ -3,6 +3,7 @@ package com.careely.support;
 import com.careely.support.domain.TermVersion;
 import com.careely.support.domain.enums.TermDocumentType;
 import com.careely.support.service.TermRegistrationService;
+import com.careely.support.service.TermQueryService;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +18,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.Page;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -64,6 +66,38 @@ class SupportSecurityTest {
 
     @MockitoBean
     private TermRegistrationService registrations;
+
+    @MockitoBean
+    private TermQueryService queries;
+
+    @Test
+    void listsTermsForCurrentAdmin() throws Exception {
+        allowCurrentAdmin();
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+        given(queries.listTerms(0, 20)).willReturn(Page.empty());
+
+        mvc.perform(get(ADMIN_TERMS_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .header("X-Request-ID", REQUEST_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty())
+                .andExpect(jsonPath("$.data.page").value(0))
+                .andExpect(jsonPath("$.data.totalElements").value(0));
+        auth.verify();
+    }
+
+    @Test
+    void rejectsUnauthorizedOrInvalidTermsListRequests() throws Exception {
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+        given(jwtDecoder.decode("user-token")).willReturn(accessJwt("user-token", "USER"));
+
+        mvc.perform(get(ADMIN_TERMS_PATH)).andExpect(status().isUnauthorized());
+        mvc.perform(get(ADMIN_TERMS_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer user-token"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(ADMIN_TERMS_PATH).param("size", "101")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer admin-token"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(queries);
+    }
 
     @Autowired
     private MockRestServiceServer auth;

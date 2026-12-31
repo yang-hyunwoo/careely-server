@@ -6,6 +6,7 @@ import com.careely.support.domain.enums.TermDocumentType;
 import com.careely.support.domain.enums.TermStatus;
 import com.careely.support.repository.TermVersionRepository;
 import com.careely.support.service.TermRegistrationService;
+import com.careely.support.service.TermQueryService;
 import java.time.LocalDate;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -31,6 +32,9 @@ class TermRegistrationPostgresTest {
 
     @Autowired
     private TermRegistrationService registrations;
+
+    @Autowired
+    private TermQueryService queries;
 
     @Autowired
     private TermVersionRepository versions;
@@ -80,6 +84,14 @@ class TermRegistrationPostgresTest {
                         .isEqualTo(400));
         assertThat(statusOf(draft)).isEqualTo(TermStatus.PUBLISHED);
         assertThat(statusOf(blankDraft)).isEqualTo(TermStatus.DRAFT);
+
+        var latest = queries.listTerms(0, 2);
+        assertThat(latest.getContent()).extracting(version -> version.getId())
+                .containsExactly(blankDraft.getId(), replacement.getId());
+        assertThat(latest.getContent()).extracting(version -> version.getStatus())
+                .containsExactly(TermStatus.DRAFT, TermStatus.EXPIRED);
+        assertThat(latest.hasNext()).isTrue();
+        assertThat(queries.listTerms(1, 2).getContent()).hasSize(2);
     }
 
     @Test
