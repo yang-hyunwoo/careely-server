@@ -17,6 +17,8 @@ public interface AuthAccountRepository extends JpaRepository<AuthAccount, Long> 
 
     boolean existsByEmail(String email);
 
+    boolean existsByNicknameClaim(String nicknameClaim);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select account from AuthAccount account where account.id = :id")
     Optional<AuthAccount> findByIdForAuthenticationUpdate(long id);

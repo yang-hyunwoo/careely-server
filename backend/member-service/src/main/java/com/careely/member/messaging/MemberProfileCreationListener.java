@@ -47,7 +47,19 @@ public class MemberProfileCreationListener {
         } catch (DateTimeParseException exception) {
             throw new IllegalArgumentException("회원 프로필 생성 이벤트의 occurred_at 형식이 잘못됐습니다.", exception);
         }
-        profiles.createProfile(eventId, userId);
+        profiles.createProfile(eventId, userId, readNickname(event));
+    }
+
+    private String readNickname(JsonNode event) {
+        JsonNode nickname = event.path("nickname");
+        if (nickname.isMissingNode()) {
+            return null;
+        }
+        String value = readText(event, "nickname");
+        if (value.length() < 2 || value.length() > 20) {
+            throw new IllegalArgumentException("회원 프로필 닉네임은 2~20자여야 합니다.");
+        }
+        return value;
     }
 
     private long readPositiveId(JsonNode event, String field) {

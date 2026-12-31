@@ -1,6 +1,7 @@
 package com.careely.auth.dto.request;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 import com.careely.auth.service.RegistrationCommand;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -21,6 +22,11 @@ public record RegisterRequest(
                 requiredMode = Schema.RequiredMode.REQUIRED)
         String email,
         @NotBlank
+        @Size(min = 2, max = 20)
+        @Schema(description = "기본 프로필 닉네임", example = "면접연습생", minLength = 2, maxLength = 20,
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        String nickname,
+        @NotBlank
         @Size(min = 8, max = 128)
         @Schema(description = "비밀번호", minLength = 8, maxLength = 128, accessMode = Schema.AccessMode.WRITE_ONLY,
                 requiredMode = Schema.RequiredMode.REQUIRED)
@@ -37,8 +43,19 @@ public record RegisterRequest(
                 requiredMode = Schema.RequiredMode.REQUIRED))
         List<@NotNull @Valid ConsentRequest> consents
 ) {
+    // Match JavaScript String.trim(), including NBSP and the byte order mark.
+    private static final String SIGNUP_WHITESPACE = "[\\s\\p{Zs}\\u2028\\u2029\\uFEFF]";
+    private static final Pattern NICKNAME_EDGES =
+            Pattern.compile("\\A" + SIGNUP_WHITESPACE + "+|" + SIGNUP_WHITESPACE + "+\\z");
+
+    public RegisterRequest {
+        if (nickname != null) {
+            nickname = NICKNAME_EDGES.matcher(nickname).replaceAll("");
+        }
+    }
+
     public RegistrationCommand toCommand() {
-        return new RegistrationCommand(email, password, passwordConfirmation,
+        return new RegistrationCommand(email, nickname, password, passwordConfirmation,
                 consents.stream().map(ConsentRequest::toAgreement).toList());
     }
 

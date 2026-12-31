@@ -1,6 +1,7 @@
 package com.careely.member.service;
 
 import com.careely.member.repository.MemberProfileCreationRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,15 +12,23 @@ import org.springframework.transaction.annotation.Transactional;
 public class MemberProfileCreationService {
 
     private final MemberProfileCreationRepository profiles;
+    private final Long defaultProfileImageId;
 
-    public MemberProfileCreationService(MemberProfileCreationRepository profiles) {
+    public MemberProfileCreationService(
+        MemberProfileCreationRepository profiles,
+        @Value("${careely.member.default-profile-image-id}") Long defaultProfileImageId
+    ) {
+        if (defaultProfileImageId != null && defaultProfileImageId <= 0) {
+            throw new IllegalArgumentException("기본 프로필 이미지 ID는 양수여야 합니다.");
+        }
         this.profiles = profiles;
+        this.defaultProfileImageId = defaultProfileImageId;
     }
 
     @Transactional
-    public void createProfile(long eventId, long userId) {
-        if (profiles.recordEventIfAbsent(eventId)) {
-            profiles.insertProfileIfAbsent(userId);
+    public void createProfile(long eventId, long userId, String nickname) {
+        if (profiles.recordEventIfAbsent(eventId) == 1) {
+            profiles.insertProfileIfAbsent(userId, nickname, defaultProfileImageId);
         }
     }
 }

@@ -10,6 +10,7 @@ public enum AuthErrorCode implements ApiErrorCode {
     INVALID_EMAIL("INVALID_EMAIL", "이메일 형식을 확인해 주세요.", 400),
     CONSENT_POLICY_UNAVAILABLE("CONSENT_POLICY_UNAVAILABLE", "현재 회원가입을 진행할 수 없습니다.", 503),
     DUPLICATE_EMAIL("DUPLICATE_EMAIL", "이미 등록된 이메일입니다.", 409),
+    DUPLICATE_NICKNAME("DUPLICATE_NICKNAME", "이미 사용 중인 닉네임입니다.", 409),
     INVALID_CREDENTIALS("INVALID_CREDENTIALS", "이메일 또는 비밀번호가 올바르지 않습니다.", 401),
     LOGIN_RATE_LIMITED("LOGIN_RATE_LIMITED", "로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요.", 429),
     LOGIN_LIMIT_UNAVAILABLE("LOGIN_LIMIT_UNAVAILABLE", "로그인을 일시적으로 처리할 수 없습니다.", 503),

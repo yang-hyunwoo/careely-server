@@ -59,6 +59,7 @@ Mermaid는 개념 관계를 보여준다. 서비스 경계를 넘는 관계는 �
 |---|---|---|
 | id | BIGINT | PK |
 | email | VARCHAR(254) | UNIQUE, NOT NULL. 이메일 아이디의 정규화 값, 입력 최대 254자 |
+| nickname_claim | VARCHAR(64) | UNIQUE. 신규 가입 닉네임의 중복 판정용 해시 |
 | password_hash | VARCHAR(255) | NOT NULL. 비밀번호 원문 저장 금지 |
 | role | VARCHAR(20) | USER, ADMIN. 공지 작성·숨김 권한 확인 |
 | status | VARCHAR(20) | ACTIVE, SUSPENDED, DELETING, DELETED. 인증 접근 상태이며 Member 상태 이벤트를 반영 |
@@ -120,7 +121,8 @@ Mermaid는 개념 관계를 보여준다. 서비스 경계를 넘는 관계는 �
 | 컬럼 | 타입 | 제약·설명 |
 |---|---|---|
 | user_id | BIGINT | 양수 PK. Auth 사용자 ID의 논리 참조, 서비스 간 DB FK 없음 |
-| display_name | VARCHAR(20) | 선택 프로필 이름 |
+| nickname | VARCHAR(20) | 기본 프로필 닉네임. 신규 가입에서 2~20자로 입력하며 기존 프로필은 NULL 허용 |
+| profile_image_id | BIGINT | 첨부파일 ID. 신규 프로필은 Member 설정 `MEMBER_DEFAULT_PROFILE_IMAGE_ID`를 사용하며 미설정 시 NULL |
 | account_status | VARCHAR(20) | ACTIVE, SUSPENDED, DELETING, DELETED. 회원 생명주기의 기준 |
 | created_at, updated_at | TIMESTAMPTZ | 시각 |
 

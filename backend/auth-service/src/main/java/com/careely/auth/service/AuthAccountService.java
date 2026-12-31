@@ -1,6 +1,10 @@
 package com.careely.auth.service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumSet;
@@ -84,13 +88,17 @@ public class AuthAccountService {
         if (accounts.existsByEmail(email)) {
             throw new ApiException(AuthErrorCode.DUPLICATE_EMAIL);
         }
+        String nicknameClaim = nicknameClaim(command.nickname());
+        if (accounts.existsByNicknameClaim(nicknameClaim)) {
+            throw new ApiException(AuthErrorCode.DUPLICATE_NICKNAME);
+        }
         Instant now = clock.instant();
-        AuthAccount account = persistAccount(email, command.password(), now);
+        AuthAccount account = persistAccount(email, nicknameClaim, command.password(), now);
         List<UserConsent> recordedConsents = command.consents().stream()
                 .map(consent -> new UserConsent(account.id(), consent, now))
                 .toList();
         consents.saveAll(recordedConsents);
-        outbox.save(new MemberProfileCreationRequested(account.id(), now));
+        outbox.save(new MemberProfileCreationRequested(account.id(), command.nickname(), now));
         return account.id();
     }
 
@@ -114,15 +122,31 @@ public class AuthAccountService {
         return tokenIssuer.issueFor(authenticated);
     }
 
-    private AuthAccount persistAccount(String email, String password, Instant now) {
+    private AuthAccount persistAccount(String email, String nicknameClaim, String password, Instant now) {
         try {
-            return accounts.saveAndFlush(AuthAccount.register(email, passwords.encode(password), now));
+            return accounts.saveAndFlush(AuthAccount.register(email, nicknameClaim, passwords.encode(password), now));
         } catch (DataIntegrityViolationException exception) {
-            if (exception.getCause() instanceof ConstraintViolationException constraint
-                    && "uk_users_email".equalsIgnoreCase(constraint.getConstraintName())) {
-                throw new ApiException(AuthErrorCode.DUPLICATE_EMAIL);
+            if (exception.getCause() instanceof ConstraintViolationException constraint) {
+                String name = constraint.getConstraintName();
+                String unqualifiedName = name == null ? "" : name.substring(name.lastIndexOf('.') + 1);
+                if ("uk_users_email".equalsIgnoreCase(unqualifiedName)) {
+                    throw new ApiException(AuthErrorCode.DUPLICATE_EMAIL);
+                }
+                if ("uk_users_nickname_claim".equalsIgnoreCase(unqualifiedName)) {
+                    throw new ApiException(AuthErrorCode.DUPLICATE_NICKNAME);
+                }
             }
             throw exception;
+        }
+    }
+
+    private String nicknameClaim(String nickname) {
+        String canonical = Normalizer.normalize(nickname.toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is unavailable", exception);
         }
     }
 
