@@ -39,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.reset;
 
 /**
  * Kafka 수신부터 PostgreSQL의 이벤트 및 프로필 중복 방지와 트랜잭션까지 검증한다.
@@ -96,6 +97,20 @@ class MemberProfileCreationIntegrationTest {
     }
 
     @Test
+    void storesTheSignupNicknameAndDefaultImage() throws Exception {
+        long userId = 601;
+        send(602, userId, 1, ", \"nickname\": \"면접연습생\"");
+
+        await().atMost(15, TimeUnit.SECONDS).untilAsserted(() -> {
+            var profile = jdbc.queryForMap(
+                "SELECT nickname, profile_image_path FROM member_profiles WHERE user_id = ?", userId);
+            assertThat(profile)
+                .containsEntry("nickname", "면접연습생")
+                .containsEntry("profile_image_path", "/api/members/profile-images/default.png");
+        });
+    }
+
+    @Test
     void repeatedEventsDoNotCreateAnotherProfileOrOverwriteItsStatus() throws Exception {
         long eventId = Long.MAX_VALUE;
         long userId = Long.MAX_VALUE;
@@ -140,15 +155,11 @@ class MemberProfileCreationIntegrationTest {
         long eventId = 501;
         long userId = 502;
         long deadLetterOffset = deadLetterEndOffset();
-        var databaseUnavailable = new AtomicBoolean(true);
         var failures = new AtomicInteger();
         doAnswer(invocation -> {
-            if (databaseUnavailable.get()) {
-                failures.incrementAndGet();
-                throw new DataAccessResourceFailureException("Member DB temporarily unavailable");
-            }
-            return invocation.callRealMethod();
-        }).when(repository).insertProfileIfAbsent(userId);
+            failures.incrementAndGet();
+            throw new DataAccessResourceFailureException("Member DB temporarily unavailable");
+        }).when(repository).insertProfileIfAbsent(userId, null);
 
         try {
             send(eventId, userId, 1);
@@ -156,7 +167,7 @@ class MemberProfileCreationIntegrationTest {
             assertThat(eventCount(eventId)).isZero();
             assertThat(profileCount(userId)).isZero();
         } finally {
-            databaseUnavailable.set(false);
+            reset(repository);
         }
 
         await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
@@ -256,32 +267,36 @@ class MemberProfileCreationIntegrationTest {
         long userId = 402;
 
         transaction.executeWithoutResult(status -> {
-            profiles.createProfile(eventId, userId);
+            profiles.createProfile(eventId, userId, null);
             status.setRollbackOnly();
         });
 
         assertThat(eventCount(eventId)).isZero();
         assertThat(profileCount(userId)).isZero();
-        profiles.createProfile(eventId, userId);
+        profiles.createProfile(eventId, userId, null);
         assertThat(eventCount(eventId)).isOne();
         assertThat(profileCount(userId)).isOne();
     }
 
     private Void createAfterStart(CountDownLatch start, long eventId, long userId) throws InterruptedException {
         start.await();
-        profiles.createProfile(eventId, userId);
+        profiles.createProfile(eventId, userId, null);
         return null;
     }
 
     private long send(long eventId, long userId, int version) throws Exception {
+        return send(eventId, userId, version, "");
+    }
+
+    private long send(long eventId, long userId, int version, String addedFields) throws Exception {
         String payload = """
             {
               "event_id": %d,
               "schema_version": %d,
               "occurred_at": "2026-12-30T10:00:00Z",
-              "userId": %d
+              "userId": %d%s
             }
-            """.formatted(eventId, version, userId);
+            """.formatted(eventId, version, userId, addedFields);
         return kafka.send(SOURCE.topic(), Long.toString(userId), payload)
             .get(10, TimeUnit.SECONDS)
             .getRecordMetadata()

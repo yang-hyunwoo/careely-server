@@ -17,9 +17,9 @@ public class MemberProfileCreationService {
     }
 
     @Transactional
-    public void createProfile(long eventId, long userId) {
-        if (profiles.recordEventIfAbsent(eventId)) {
-            profiles.insertProfileIfAbsent(userId);
+    public void createProfile(long eventId, long userId, String nickname) {
+        if (profiles.recordEventIfAbsent(eventId) == 1) {
+            profiles.insertProfileIfAbsent(userId, nickname);
         }
     }
 }

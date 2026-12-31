@@ -1,6 +1,7 @@
 package com.careely.auth.domain;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 
 import jakarta.persistence.Column;
@@ -55,11 +56,11 @@ public class MemberProfileCreationRequested {
     protected MemberProfileCreationRequested() {
     }
 
-    public MemberProfileCreationRequested(long userId, Instant createdAt) {
+    public MemberProfileCreationRequested(long userId, String nickname, Instant createdAt) {
         this.aggregateId = userId;
         this.createdAt = createdAt;
         this.nextAttemptAt = createdAt;
-        this.payloadJson = Map.of("userId", userId);
+        this.payloadJson = Map.of("userId", userId, "nickname", nickname);
     }
 
     public Long id() {
@@ -71,10 +72,14 @@ public class MemberProfileCreationRequested {
     }
 
     public Map<String, Object> eventPayload() {
-        return Map.of(
+        var event = new HashMap<String, Object>(Map.of(
                 "event_id", id,
                 "schema_version", schemaVersion,
                 "occurred_at", createdAt.toString(),
-                "userId", payloadJson.get("userId"));
+                "userId", payloadJson.get("userId")));
+        if (payloadJson.containsKey("nickname")) {
+            event.put("nickname", payloadJson.get("nickname"));
+        }
+        return event;
     }
 }

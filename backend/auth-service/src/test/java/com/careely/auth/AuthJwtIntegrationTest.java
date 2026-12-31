@@ -126,7 +126,7 @@ class AuthJwtIntegrationTest {
         String refresh = tokens.createRefreshToken(SUBJECT, AuthRole.USER, 0);
         mvc.perform(get(PRIVATE_PATH).header("Authorization", "Bearer " + refresh))
                 .andExpect(status().isUnauthorized());
-        long userId = accounts.save(AuthAccount.register("bearer-test@example.com", "unused", Instant.now())).id();
+        long userId = accounts.save(AuthAccount.register("bearer-test@example.com", null, "unused", Instant.now())).id();
         String access = tokens.createAccessToken(userId, AuthRole.USER, 0);
         mvc.perform(get(PRIVATE_PATH).header("Authorization", "Bearer " + access))
                 .andExpect(status().isNotFound());
@@ -160,7 +160,7 @@ class AuthJwtIntegrationTest {
 
     @Test
     void acceptsRotatedSigningKeyAndRejectsExpiredOrMissingExpiration() throws Exception {
-        long userId = accounts.save(AuthAccount.register("previous-key@example.com", "unused", Instant.now())).id();
+        long userId = accounts.save(AuthAccount.register("previous-key@example.com", null, "unused", Instant.now())).id();
         var claims = new JWTClaimsSet.Builder()
                 .issuer("careely-auth")
                 .audience("careely-api")

@@ -21,6 +21,11 @@ public record RegisterRequest(
                 requiredMode = Schema.RequiredMode.REQUIRED)
         String email,
         @NotBlank
+        @Size(min = 2, max = 20)
+        @Schema(description = "기본 프로필 닉네임", example = "면접연습생", minLength = 2, maxLength = 20,
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        String nickname,
+        @NotBlank
         @Size(min = 8, max = 128)
         @Schema(description = "비밀번호", minLength = 8, maxLength = 128, accessMode = Schema.AccessMode.WRITE_ONLY,
                 requiredMode = Schema.RequiredMode.REQUIRED)
@@ -37,8 +42,12 @@ public record RegisterRequest(
                 requiredMode = Schema.RequiredMode.REQUIRED))
         List<@NotNull @Valid ConsentRequest> consents
 ) {
+    public RegisterRequest {
+        nickname = nickname == null ? null : nickname.strip();
+    }
+
     public RegistrationCommand toCommand() {
-        return new RegistrationCommand(email, password, passwordConfirmation,
+        return new RegistrationCommand(email, nickname, password, passwordConfirmation,
                 consents.stream().map(ConsentRequest::toAgreement).toList());
     }
 

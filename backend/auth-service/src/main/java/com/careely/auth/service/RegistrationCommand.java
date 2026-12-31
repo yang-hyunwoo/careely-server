@@ -9,6 +9,7 @@ import com.careely.auth.domain.ConsentAgreement;
  */
 public record RegistrationCommand(
         String email,
+        String nickname,
         String password,
         String passwordConfirmation,
         List<ConsentAgreement> consents
