@@ -1,0 +1,160 @@
+package com.careely.support;
+
+import com.careely.support.domain.TermVersion;
+import com.careely.support.domain.enums.TermDocumentType;
+import com.careely.support.service.TermRegistrationService;
+import java.time.Instant;
+import java.time.LocalDate;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.mockito.BDDMockito.given;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * 관리자 약관 등록 경로의 인증·인가와 공통 오류 응답을 검증한다.
+ */
+@SpringBootTest(properties = {
+    "spring.datasource.url=jdbc:h2:mem:support-security",
+    "spring.flyway.enabled=false",
+    "spring.jpa.hibernate.ddl-auto=none",
+    "SUPPORT_OPENAPI_ENABLED=true"
+})
+@AutoConfigureMockMvc
+class SupportSecurityTest {
+
+    private static final String ADMIN_TERMS_PATH = "/api/support/admin/terms";
+    private static final String PUBLISH_DRAFT_PATH = ADMIN_TERMS_PATH + "/{id}/publish";
+
+    @Autowired
+    private MockMvc mvc;
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
+    @MockitoBean
+    private TermRegistrationService registrations;
+
+    @Test
+    void returnsUnauthorizedWithoutBearerToken() throws Exception {
+        mvc.perform(post(ADMIN_TERMS_PATH))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void returnsUnauthorizedWhenJwtValidationFails() throws Exception {
+        given(jwtDecoder.decode("invalid-token")).willThrow(new BadJwtException("Invalid access token"));
+
+        mvc.perform(post(ADMIN_TERMS_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void returnsForbiddenForUser() throws Exception {
+        given(jwtDecoder.decode("user-token")).willReturn(accessJwt("user-token", "USER"));
+
+        mvc.perform(post(ADMIN_TERMS_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer user-token"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+    }
+
+    @Test
+    void registersDraftForAdmin() throws Exception {
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+        LocalDate effectiveDate = LocalDate.of(2027, 1, 1);
+        given(registrations.registerTerms(TermDocumentType.TERMS, "", effectiveDate, false, 1L))
+                .willReturn(new TermVersion(TermDocumentType.TERMS, 0, "", effectiveDate, 1L, Instant.now()));
+
+        mvc.perform(post(ADMIN_TERMS_PATH)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"documentType":"TERMS","bodyHtml":"","effectiveDate":"2027-01-01","publish":false}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.version").value("v1.0"))
+                .andExpect(jsonPath("$.data.status").value("DRAFT"));
+    }
+
+    @Test
+    void rejectsPublishingBlankBody() throws Exception {
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+
+        mvc.perform(post(ADMIN_TERMS_PATH)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"documentType":"TERMS","bodyHtml":"","effectiveDate":"2027-01-01","publish":true}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    void documentsAdminRegistrationContract() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/support/admin/terms'].post.responses['201']").exists())
+                .andExpect(jsonPath("$.paths['/api/support/admin/terms/{id}/publish'].post.responses['200']").exists())
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
+    }
+
+    @Test
+    void requiresAdminToPublishDraft() throws Exception {
+        given(jwtDecoder.decode("user-token")).willReturn(accessJwt("user-token", "USER"));
+
+        mvc.perform(post(PUBLISH_DRAFT_PATH, 1)).andExpect(status().isUnauthorized());
+        mvc.perform(post(PUBLISH_DRAFT_PATH, 1).header(HttpHeaders.AUTHORIZATION, "Bearer user-token"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void publishesDraftWithExistingVersion() throws Exception {
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+        Instant now = Instant.now();
+        var draft = new TermVersion(TermDocumentType.TERMS, 4, "<p>약관</p>", LocalDate.of(2027, 1, 1), 1L, now);
+        draft.publish(now);
+        given(registrations.publishDraft(1L)).willReturn(draft);
+
+        mvc.perform(post(PUBLISH_DRAFT_PATH, 1).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value("v1.4"))
+                .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
+    }
+
+    @Test
+    void rejectsInvalidDraftId() throws Exception {
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+
+        mvc.perform(post(PUBLISH_DRAFT_PATH, "invalid").header(HttpHeaders.AUTHORIZATION, "Bearer admin-token"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+        mvc.perform(post(PUBLISH_DRAFT_PATH, 0).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    void permitsHealthCheckWithoutBearerToken() throws Exception {
+        mvc.perform(get("/actuator/health")).andExpect(status().isOk());
+    }
+
+    private Jwt accessJwt(String token, String role) {
+        return Jwt.withTokenValue(token).header("alg", "RS256").subject("1").claim("role", role).build();
+    }
+
+}

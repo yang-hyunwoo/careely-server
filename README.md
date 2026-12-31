@@ -70,3 +70,35 @@ Gradle의 `:auth-service:bootRun`은 저장소 루트를 작업 디렉터리로 
 $env:AUTH_SERVICE_URL = 'http://localhost:9081'
 .\gradlew.bat :gateway:bootRun
 ```
+
+**Support**
+
+로컬 PostgreSQL에 `careely_support` 데이터베이스를 준비하고 `.env.example`의 `SUPPORT_DB_*` 설정을
+`.env`에 추가합니다. Support가 시작될 때 Flyway가 약관 테이블을 생성합니다.
+
+개발 환경의 Auth JWKS 기본 주소는 `http://localhost:8081/api/auth/.well-known/jwks.json`입니다.
+위 예제처럼 Auth 포트를 `9081`로 바꾸면 Support를 실행하는 PowerShell에서 주소를 지정합니다.
+
+```powershell
+$env:SUPPORT_JWT_JWKS_URI = 'http://localhost:9081/api/auth/.well-known/jwks.json'
+.\gradlew.bat :support-service:bootRun
+```
+
+운영에서는 Support 프로세스에 `SPRING_PROFILES_ACTIVE=prod`를 설정하고,
+`SUPPORT_JWT_JWKS_URI`에 운영 Auth의 내부 JWKS 전체 URL을 지정합니다. `prod` 프로필에서는 이 변수가 필수입니다.
+운영 DB 접속 정보는 `SUPPORT_DB_URL`, `SUPPORT_DB_USERNAME`, `SUPPORT_DB_PASSWORD`로 설정합니다.
+Auth에서 `AUTH_JWT_ISSUER` 또는 `AUTH_JWT_ACCESS_AUDIENCE`를 변경했다면 Support에도 같은 값을 설정합니다.
+
+관리자 Access JWT로 `POST /api/support/admin/terms`를 호출해 새 버전을 등록합니다.
+요청은 `documentType`(`TERMS`, `PRIVACY_POLICY`, `PRIVACY_COLLECTION_CONSENT`), `bodyHtml`,
+`effectiveDate`(`YYYY-MM-DD`), `publish`를 받습니다. 버전은 문서 종류마다 `v1.0`, `v1.1` 순으로 부여합니다.
+`publish=false`는 `DRAFT`를 저장합니다. `publish=true`는 즉시 `PUBLISHED`로 등록하고
+같은 종류의 기존 게시본을 `EXPIRED`로 변경합니다. 시행일은 문서에 표시하는 날짜입니다.
+
+저장한 초안은 관리자 Access JWT로 `POST /api/support/admin/terms/{id}/publish`를 호출해 게시합니다.
+요청 본문은 필요 없으며, `id`는 등록 응답의 약관 버전 ID입니다. 초안의 버전과 시행일을 유지하고
+같은 문서 종류의 기존 게시본을 만료합니다. 이미 게시했거나 만료된 버전은 `409`를 반환합니다.
+
+개발 환경에서 `SUPPORT_OPENAPI_ENABLED=true`를 지정하면 `/v3/api-docs`와 `/scalar`를 확인할 수 있습니다.
+PostgreSQL 통합 테스트를 실행하려면 빈 테스트 DB의 `SUPPORT_TEST_DB_URL`, `SUPPORT_TEST_DB_USERNAME`과
+필요 시 `SUPPORT_TEST_DB_PASSWORD`를 설정하고 `:support-service:test`를 실행합니다.
