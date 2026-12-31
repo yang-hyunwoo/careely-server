@@ -86,8 +86,10 @@ $env:SUPPORT_JWT_JWKS_URI = 'http://localhost:9081/api/auth/.well-known/jwks.jso
 
 운영에서는 Support 프로세스에 `SPRING_PROFILES_ACTIVE=prod`를 설정하고,
 `SUPPORT_JWT_JWKS_URI`에 운영 Auth의 내부 JWKS 전체 URL을 지정합니다. `prod` 프로필에서는 이 변수가 필수입니다.
-약관 쓰기 요청의 현재 관리자 권한을 확인할 수 있도록 Support의 `AUTH_SERVICE_URL`에 내부 Auth 주소를 지정합니다.
-로컬 기본 주소는 `http://localhost:8081`입니다.
+약관 쓰기 요청의 현재 관리자 권한을 확인할 수 있도록 운영 Support의 `AUTH_SERVICE_URL`에 내부 Auth의 HTTPS 주소를
+지정합니다. Support가 신뢰하는 인증서로 TLS를 제공해야 하며, `prod`에서 HTTP 주소를 지정하면 시작이 실패합니다.
+로컬 기본 주소는 `http://localhost:8081`입니다. Auth를 `9081`로 실행하면 Support를 실행하는 PowerShell에서도
+`$env:AUTH_SERVICE_URL = 'http://localhost:9081'`을 설정합니다.
 운영 DB 접속 정보는 `SUPPORT_DB_URL`, `SUPPORT_DB_USERNAME`, `SUPPORT_DB_PASSWORD`로 설정합니다.
 Auth에서 `AUTH_JWT_ISSUER` 또는 `AUTH_JWT_ACCESS_AUDIENCE`를 변경했다면 Support에도 같은 값을 설정합니다.
 
