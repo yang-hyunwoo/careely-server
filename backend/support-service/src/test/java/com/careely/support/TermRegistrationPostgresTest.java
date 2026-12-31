@@ -1,0 +1,107 @@
+package com.careely.support;
+
+import com.careely.spring.exception.ApiException;
+import com.careely.support.domain.TermVersion;
+import com.careely.support.domain.enums.TermDocumentType;
+import com.careely.support.domain.enums.TermStatus;
+import com.careely.support.repository.TermVersionRepository;
+import com.careely.support.service.TermRegistrationService;
+import java.time.LocalDate;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** 전용 PostgreSQL DB에서 Flyway와 약관 버전·게시 트랜잭션을 검증한다. */
+@EnabledIfEnvironmentVariable(named = "SUPPORT_TEST_DB_URL", matches = ".+")
+@SpringBootTest(properties = {
+    "spring.datasource.url=${SUPPORT_TEST_DB_URL}",
+    "spring.datasource.username=${SUPPORT_TEST_DB_USERNAME}",
+    "spring.datasource.password=${SUPPORT_TEST_DB_PASSWORD:}"
+})
+class TermRegistrationPostgresTest {
+
+    private static final LocalDate EFFECTIVE_DATE = LocalDate.of(2027, 1, 1);
+
+    @Autowired
+    private TermRegistrationService registrations;
+
+    @Autowired
+    private TermVersionRepository versions;
+
+    @Test
+    void draftsKeepCurrentPublicationAndPublishingExpiresOnlySameDocumentType() {
+        TermVersion initial = register(TermDocumentType.TERMS, true);
+        TermVersion draft = register(TermDocumentType.TERMS, false);
+        TermVersion privacy = register(TermDocumentType.PRIVACY_POLICY, true);
+
+        assertThat(initial.getVersion()).isEqualTo("v1.0");
+        assertThat(draft.getVersion()).isEqualTo("v1.1");
+        assertThat(privacy.getVersion()).isEqualTo("v1.0");
+        assertThat(statusOf(initial)).isEqualTo(TermStatus.PUBLISHED);
+
+        TermVersion replacement = register(TermDocumentType.TERMS, true);
+
+        assertThat(replacement.getVersion()).isEqualTo("v1.2");
+        assertThat(statusOf(initial)).isEqualTo(TermStatus.EXPIRED);
+        assertThat(statusOf(draft)).isEqualTo(TermStatus.DRAFT);
+        assertThat(statusOf(privacy)).isEqualTo(TermStatus.PUBLISHED);
+        assertThat(statusOf(replacement)).isEqualTo(TermStatus.PUBLISHED);
+
+        TermVersion promoted = registrations.publishDraft(draft.getId());
+
+        assertThat(promoted.getId()).isEqualTo(draft.getId());
+        assertThat(promoted.getVersion()).isEqualTo("v1.1");
+        assertThat(promoted.getEffectiveDate()).isEqualTo(EFFECTIVE_DATE);
+        assertThat(statusOf(draft)).isEqualTo(TermStatus.PUBLISHED);
+        assertThat(statusOf(replacement)).isEqualTo(TermStatus.EXPIRED);
+        assertThat(statusOf(privacy)).isEqualTo(TermStatus.PUBLISHED);
+
+        assertThatThrownBy(() -> registrations.publishDraft(draft.getId()))
+                .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getErrorCode().httpStatus())
+                        .isEqualTo(409));
+        assertThatThrownBy(() -> registrations.publishDraft(replacement.getId()))
+                .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getErrorCode().httpStatus())
+                        .isEqualTo(409));
+        assertThatThrownBy(() -> registrations.publishDraft(Long.MAX_VALUE))
+                .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getErrorCode().httpStatus())
+                        .isEqualTo(404));
+
+        TermVersion blankDraft = registrations.registerTerms(TermDocumentType.TERMS, " ", EFFECTIVE_DATE, false, 1L);
+        assertThat(blankDraft.getVersion()).isEqualTo("v1.3");
+        assertThatThrownBy(() -> registrations.publishDraft(blankDraft.getId()))
+                .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getErrorCode().httpStatus())
+                        .isEqualTo(400));
+        assertThat(statusOf(draft)).isEqualTo(TermStatus.PUBLISHED);
+        assertThat(statusOf(blankDraft)).isEqualTo(TermStatus.DRAFT);
+    }
+
+    @Test
+    void concurrentFirstPublicationsAllocateDistinctVersions() throws Exception {
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> register(TermDocumentType.PRIVACY_COLLECTION_CONSENT, true));
+            var second = executor.submit(() -> register(TermDocumentType.PRIVACY_COLLECTION_CONSENT, true));
+            TermVersion firstResult = first.get(15, TimeUnit.SECONDS);
+            TermVersion secondResult = second.get(15, TimeUnit.SECONDS);
+
+            assertThat(firstResult.getVersion()).isNotEqualTo(secondResult.getVersion());
+            assertThat(statusOf(firstResult)).isNotEqualTo(statusOf(secondResult));
+            assertThat(versions.findByDocumentTypeAndStatus(
+                    TermDocumentType.PRIVACY_COLLECTION_CONSENT, TermStatus.PUBLISHED))
+                    .get().extracting(TermVersion::getVersion).isEqualTo("v1.1");
+        }
+    }
+
+    private TermVersion register(TermDocumentType documentType, boolean publish) {
+        return registrations.registerTerms(documentType, "<p>약관</p>", EFFECTIVE_DATE, publish, 1L);
+    }
+
+    private TermStatus statusOf(TermVersion version) {
+        return versions.findById(version.getId()).orElseThrow().getStatus();
+    }
+}

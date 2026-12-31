@@ -29,6 +29,8 @@ import com.nimbusds.jwt.SignedJWT;
 import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -515,6 +517,37 @@ class AuthAccountHttpTest {
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"USER, ACTIVE", "ADMIN, SUSPENDED"})
+    @Transactional
+    void currentAccountRejectsExistingAdminTokenAfterAccountChanges(AuthRole role, AccountStatus status) throws Exception {
+        long accountId = register("former-admin@example.com");
+        changeAuthenticationState(accountId, AuthRole.ADMIN, AccountStatus.ACTIVE);
+        String accessToken = tokens.createAccessToken(accountId, AuthRole.ADMIN, 0);
+        String bearer = "Bearer " + accessToken;
+
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.role").value("ADMIN"));
+
+        changeAuthenticationState(accountId, role, status);
+
+        mvc.perform(get("/api/auth/me").header("Authorization", bearer))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+    }
+
+    private void changeAuthenticationState(long accountId, AuthRole role, AccountStatus status) {
+        entities.createQuery("""
+                update AuthAccount account set account.role = :role, account.status = :status where account.id = :id
+                """)
+                .setParameter("role", role)
+                .setParameter("status", status)
+                .setParameter("id", accountId)
+                .executeUpdate();
+        entities.clear();
     }
 
     private JsonNode appLoginTokens(String email) throws Exception {
