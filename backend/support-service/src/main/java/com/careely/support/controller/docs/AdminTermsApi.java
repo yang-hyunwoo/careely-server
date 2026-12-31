@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 /** 관리자 약관 등록 API의 OpenAPI 계약이다. */
 @Tag(name = "관리자 약관")
@@ -19,9 +20,10 @@ public interface AdminTermsApi {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "버전 등록 완료")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "잘못된 입력")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "인증 필요")
-    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "관리자 권한 필요")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "현재 활성 관리자 계정 필요")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "관리자 권한 확인 불가")
     ResponseEntity<ApiResponse<TermRegistrationResponse>> registerTerms(
-        @Parameter(hidden = true) String subject,
+        @Parameter(hidden = true) Jwt jwt,
         TermRegistrationRequest request
     );
 
@@ -31,10 +33,12 @@ public interface AdminTermsApi {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "초안 게시 완료")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "잘못된 ID 또는 빈 본문")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "인증 필요")
-    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "관리자 권한 필요")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "현재 활성 관리자 계정 필요")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "관리자 권한 확인 불가")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "존재하지 않는 약관 버전")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "게시 전 초안이 아닌 버전")
     ResponseEntity<ApiResponse<TermRegistrationResponse>> publishDraft(
+        @Parameter(hidden = true) Jwt jwt,
         @Parameter(description = "게시할 초안의 양수 약관 버전 ID", example = "1") Long id
     );
 }

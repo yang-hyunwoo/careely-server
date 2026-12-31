@@ -20,6 +20,7 @@ scalar:
   enabled: ${SUPPORT_OPENAPI_ENABLED:false}
 careely:
   support:
+    auth-base-url: ${AUTH_SERVICE_URL:http://localhost:8081}
     jwt:
       jwks-uri: ${SUPPORT_JWT_JWKS_URI:http://localhost:8081/api/auth/.well-known/jwks.json}
       issuer: ${AUTH_JWT_ISSUER:careely-auth}
@@ -40,5 +41,6 @@ spring:
     password: ${SUPPORT_DB_PASSWORD}
 careely:
   support:
+    auth-base-url: ${AUTH_SERVICE_URL}
     jwt:
       jwks-uri: ${SUPPORT_JWT_JWKS_URI}

@@ -5,19 +5,33 @@ import com.careely.support.domain.enums.TermDocumentType;
 import com.careely.support.service.TermRegistrationService;
 import java.time.Instant;
 import java.time.LocalDate;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.client.ExpectedCount;
+import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.client.RestClient;
 
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -33,6 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "SUPPORT_OPENAPI_ENABLED=true"
 })
 @AutoConfigureMockMvc
+@Import(SupportSecurityTest.AuthTestConfiguration.class)
 class SupportSecurityTest {
 
     private static final String ADMIN_TERMS_PATH = "/api/support/admin/terms";
@@ -46,6 +61,14 @@ class SupportSecurityTest {
 
     @MockitoBean
     private TermRegistrationService registrations;
+
+    @Autowired
+    private MockRestServiceServer auth;
+
+    @BeforeEach
+    void resetAuth() {
+        auth.reset();
+    }
 
     @Test
     void returnsUnauthorizedWithoutBearerToken() throws Exception {
@@ -74,6 +97,7 @@ class SupportSecurityTest {
 
     @Test
     void registersDraftForAdmin() throws Exception {
+        allowCurrentAdmin();
         given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
         LocalDate effectiveDate = LocalDate.of(2027, 1, 1);
         given(registrations.registerTerms(TermDocumentType.TERMS, "", effectiveDate, false, 1L))
@@ -124,6 +148,7 @@ class SupportSecurityTest {
 
     @Test
     void publishesDraftWithExistingVersion() throws Exception {
+        allowCurrentAdmin();
         given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
         Instant now = Instant.now();
         var draft = new TermVersion(TermDocumentType.TERMS, 4, "<p>약관</p>", LocalDate.of(2027, 1, 1), 1L, now);
@@ -151,6 +176,81 @@ class SupportSecurityTest {
     @Test
     void permitsHealthCheckWithoutBearerToken() throws Exception {
         mvc.perform(get("/actuator/health")).andExpect(status().isOk());
+    }
+
+    @Test
+    void rejectsStaleAdministratorTokenAfterRoleRemoval() throws Exception {
+        rejectBothWrites("role-revoked-token");
+    }
+
+    @Test
+    void rejectsStaleAdministratorTokenAfterAccountSuspension() throws Exception {
+        rejectBothWrites("suspended-account-token");
+    }
+
+    @Test
+    void rejectsWritesWhenAuthIsUnavailable() throws Exception {
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+        auth.expect(requestTo("http://auth.test/api/auth/me")).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+        mvc.perform(post(PUBLISH_DRAFT_PATH, 1).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.errorCode").value("AUTH_ACCOUNT_CHECK_UNAVAILABLE"));
+
+        auth.verify();
+        verifyNoInteractions(registrations);
+    }
+
+    private void rejectBothWrites(String token) throws Exception {
+        given(jwtDecoder.decode(token)).willReturn(accessJwt(token, "ADMIN"));
+        auth.expect(ExpectedCount.twice(), requestTo("http://auth.test/api/auth/me"))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+        mvc.perform(post(ADMIN_TERMS_PATH)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"documentType":"TERMS","bodyHtml":"<p>약관</p>",
+                                "effectiveDate":"2027-01-01","publish":true}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+        mvc.perform(post(PUBLISH_DRAFT_PATH, 1).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+
+        auth.verify();
+        verifyNoInteractions(registrations);
+    }
+
+    private void allowCurrentAdmin() {
+        auth.expect(requestTo("http://auth.test/api/auth/me"))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer admin-token"))
+                .andRespond(withSuccess("""
+                        {"resultCode":"SUCCESS","data":{"accountId":1,"email":"admin@example.com","role":"ADMIN"}}
+                        """, MediaType.APPLICATION_JSON));
+    }
+
+    /** 외부 Auth 호출과 응답을 검증하는 HTTP 테스트 설정이다. */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class AuthTestConfiguration {
+
+        @Bean
+        RestClient.Builder testAuthClientBuilder() {
+            return RestClient.builder().baseUrl("http://auth.test");
+        }
+
+        @Bean
+        MockRestServiceServer mockAuthServer(RestClient.Builder testAuthClientBuilder) {
+            return MockRestServiceServer.bindTo(testAuthClientBuilder).build();
+        }
+
+        @Bean
+        @Primary
+        RestClient testAuthClient(RestClient.Builder testAuthClientBuilder, MockRestServiceServer mockAuthServer) {
+            return testAuthClientBuilder.build();
+        }
     }
 
     private Jwt accessJwt(String token, String role) {
