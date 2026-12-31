@@ -44,7 +44,10 @@ import static org.mockito.Mockito.reset;
 /**
  * Kafka 수신부터 PostgreSQL의 이벤트 및 프로필 중복 방지와 트랜잭션까지 검증한다.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.NONE,
+    properties = "careely.member.default-profile-image-id=42"
+)
 @EmbeddedKafka(partitions = 1, topics = {MEMBER_PROFILE_CREATION_REQUESTED, MEMBER_PROFILE_CREATION_REQUESTED + ".DLT"})
 @DirtiesContext
 class MemberProfileCreationIntegrationTest {
@@ -103,10 +106,10 @@ class MemberProfileCreationIntegrationTest {
 
         await().atMost(15, TimeUnit.SECONDS).untilAsserted(() -> {
             var profile = jdbc.queryForMap(
-                "SELECT nickname, profile_image_path FROM member_profiles WHERE user_id = ?", userId);
+                "SELECT nickname, profile_image_id FROM member_profiles WHERE user_id = ?", userId);
             assertThat(profile)
                 .containsEntry("nickname", "면접연습생")
-                .containsEntry("profile_image_path", "/api/members/profile-images/default.png");
+                .containsEntry("profile_image_id", 42L);
         });
     }
 
@@ -159,7 +162,7 @@ class MemberProfileCreationIntegrationTest {
         doAnswer(invocation -> {
             failures.incrementAndGet();
             throw new DataAccessResourceFailureException("Member DB temporarily unavailable");
-        }).when(repository).insertProfileIfAbsent(userId, null);
+        }).when(repository).insertProfileIfAbsent(userId, null, 42L);
 
         try {
             send(eventId, userId, 1);

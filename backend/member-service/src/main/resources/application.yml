@@ -21,6 +21,9 @@ spring:
       enable-auto-commit: false
     listener:
       ack-mode: record
+careely:
+  member:
+    default-profile-image-id: ${MEMBER_DEFAULT_PROFILE_IMAGE_ID:}
 server:
   port: ${SERVER_PORT:8082}
 management:

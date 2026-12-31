@@ -18,8 +18,7 @@ public class MemberProfile {
     @Column(length = 20)
     private String nickname;
 
-    @Column(nullable = false, length = 255)
-    private String profileImagePath;
+    private Long profileImageId;
 
     protected MemberProfile() {
     }

@@ -1,6 +1,7 @@
 package com.careely.auth.dto.request;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 import com.careely.auth.service.RegistrationCommand;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -42,8 +43,15 @@ public record RegisterRequest(
                 requiredMode = Schema.RequiredMode.REQUIRED))
         List<@NotNull @Valid ConsentRequest> consents
 ) {
+    // Match JavaScript String.trim(), including NBSP and the byte order mark.
+    private static final String SIGNUP_WHITESPACE = "[\\s\\p{Zs}\\u2028\\u2029\\uFEFF]";
+    private static final Pattern NICKNAME_EDGES =
+            Pattern.compile("\\A" + SIGNUP_WHITESPACE + "+|" + SIGNUP_WHITESPACE + "+\\z");
+
     public RegisterRequest {
-        nickname = nickname == null ? null : nickname.strip();
+        if (nickname != null) {
+            nickname = NICKNAME_EDGES.matcher(nickname).replaceAll("");
+        }
     }
 
     public RegistrationCommand toCommand() {

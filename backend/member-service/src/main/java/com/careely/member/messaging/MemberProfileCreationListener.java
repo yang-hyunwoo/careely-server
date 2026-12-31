@@ -55,7 +55,7 @@ public class MemberProfileCreationListener {
         if (nickname.isMissingNode()) {
             return null;
         }
-        String value = readText(event, "nickname").strip();
+        String value = readText(event, "nickname");
         if (value.length() < 2 || value.length() > 20) {
             throw new IllegalArgumentException("회원 프로필 닉네임은 2~20자여야 합니다.");
         }

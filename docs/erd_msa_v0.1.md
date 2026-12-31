@@ -122,7 +122,7 @@ Mermaid는 개념 관계를 보여준다. 서비스 경계를 넘는 관계는 �
 |---|---|---|
 | user_id | BIGINT | 양수 PK. Auth 사용자 ID의 논리 참조, 서비스 간 DB FK 없음 |
 | nickname | VARCHAR(20) | 기본 프로필 닉네임. 신규 가입에서 2~20자로 입력하며 기존 프로필은 NULL 허용 |
-| profile_image_path | VARCHAR(255) | 기본 프로필 이미지 경로 `/api/members/profile-images/default.png` |
+| profile_image_id | BIGINT | 첨부파일 ID. 신규 프로필은 Member 설정 `MEMBER_DEFAULT_PROFILE_IMAGE_ID`를 사용하며 미설정 시 NULL |
 | account_status | VARCHAR(20) | ACTIVE, SUSPENDED, DELETING, DELETED. 회원 생명주기의 기준 |
 | created_at, updated_at | TIMESTAMPTZ | 시각 |
 

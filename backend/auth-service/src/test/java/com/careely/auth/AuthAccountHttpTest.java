@@ -130,7 +130,7 @@ class AuthAccountHttpTest {
 
     @Test
     void registersNormalizedAccountConsentsAndPendingMemberEvent() throws Exception {
-        long accountId = register("  New@example.com  ", "  면접연습생  ");
+        long accountId = register("  New@example.com  ", "\u00A0면접연습생\uFEFF");
 
         var account = accounts.findByEmail("new@example.com").orElseThrow();
         assertThat(account.id()).isEqualTo(accountId);
@@ -171,7 +171,7 @@ class AuthAccountHttpTest {
         try (var executor = Executors.newFixedThreadPool(2)) {
             var first = executor.submit(() -> mvc.perform(post("/api/auth/register")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content(registration("nickname-first@example.com", " Pilot "))).andReturn());
+                    .content(registration("nickname-first@example.com", "\u00A0Pilot\uFEFF"))).andReturn());
             var second = executor.submit(() -> mvc.perform(post("/api/auth/register")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(registration("nickname-second@example.com", "pilot"))).andReturn());
