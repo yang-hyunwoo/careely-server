@@ -1,5 +1,7 @@
 package com.careely.support.config;
 
+import com.careely.security.internal.InternalServiceToken;
+import com.careely.spring.trace.RequestIdPropagationInterceptor;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -18,6 +20,7 @@ public class AuthAccountClientConfiguration {
     @Bean
     RestClient authAccountClient(
         @Value("${careely.support.auth-base-url}") URI authBaseUrl,
+        @Value("${careely.support.internal-service-token}") String configuredToken,
         Environment environment
     ) {
         boolean production = environment.acceptsProfiles(Profiles.of("prod"));
@@ -36,6 +39,12 @@ public class AuthAccountClientConfiguration {
                 .build();
         var requests = new JdkClientHttpRequestFactory(http);
         requests.setReadTimeout(Duration.ofSeconds(3));
-        return RestClient.builder().baseUrl(authBaseUrl.toString()).requestFactory(requests).build();
+        var token = new InternalServiceToken(configuredToken);
+        return RestClient.builder()
+                .baseUrl(authBaseUrl.toString())
+                .requestFactory(requests)
+                .requestInterceptor(new RequestIdPropagationInterceptor())
+                .defaultHeaders(token::applyTo)
+                .build();
     }
 }

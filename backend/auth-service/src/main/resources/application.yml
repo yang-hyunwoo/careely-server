@@ -44,6 +44,7 @@ scalar:
   enabled: ${AUTH_OPENAPI_ENABLED:false}
 careely:
   auth:
+    internal-service-token: ${INTERNAL_SERVICE_TOKEN:}
     openapi-enabled: ${AUTH_OPENAPI_ENABLED:false}
     consent:
       age-confirmation-version: ${AUTH_AGE_CONFIRMATION_VERSION:}

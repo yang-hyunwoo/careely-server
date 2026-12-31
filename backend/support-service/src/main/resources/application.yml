@@ -21,6 +21,7 @@ scalar:
 careely:
   support:
     auth-base-url: ${AUTH_SERVICE_URL:http://localhost:8081}
+    internal-service-token: ${INTERNAL_SERVICE_TOKEN}
     jwt:
       jwks-uri: ${SUPPORT_JWT_JWKS_URI:http://localhost:8081/api/auth/.well-known/jwks.json}
       issuer: ${AUTH_JWT_ISSUER:careely-auth}

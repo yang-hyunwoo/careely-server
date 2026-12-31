@@ -3,12 +3,15 @@ package com.careely.support.config;
 import com.careely.security.jwt.AccessJwtAuthenticationConverter;
 import com.careely.security.jwt.AccessJwtDecoders;
 import com.careely.spring.security.ServletSecurityErrorHandler;
+import com.careely.spring.trace.RequestIdFilter;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -52,6 +55,13 @@ public class SupportSecurityConfiguration {
                         .accessDeniedHandler(errorHandler)
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(AccessJwtAuthenticationConverter.create())))
                 .build();
+    }
+
+    @Bean
+    FilterRegistrationBean<RequestIdFilter> requestIdFilterRegistration() {
+        var registration = new FilterRegistrationBean<>(new RequestIdFilter());
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        return registration;
     }
 
     @Bean

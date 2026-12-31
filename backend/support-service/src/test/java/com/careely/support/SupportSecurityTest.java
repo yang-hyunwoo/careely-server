@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -31,7 +32,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -44,12 +44,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     "spring.datasource.url=jdbc:h2:mem:support-security",
     "spring.flyway.enabled=false",
     "spring.jpa.hibernate.ddl-auto=none",
-    "SUPPORT_OPENAPI_ENABLED=true"
+    "SUPPORT_OPENAPI_ENABLED=true",
+    "INTERNAL_SERVICE_TOKEN=support-internal-token-test-value-001"
 })
 @AutoConfigureMockMvc
 @Import(SupportSecurityTest.AuthTestConfiguration.class)
 class SupportSecurityTest {
 
+    private static final String REQUEST_ID = "terms-admin-123";
+    private static final String INTERNAL_TOKEN = "support-internal-token-test-value-001";
     private static final String ADMIN_TERMS_PATH = "/api/support/admin/terms";
     private static final String PUBLISH_DRAFT_PATH = ADMIN_TERMS_PATH + "/{id}/publish";
 
@@ -105,6 +108,8 @@ class SupportSecurityTest {
 
         mvc.perform(post(ADMIN_TERMS_PATH)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .header("X-Request-ID", REQUEST_ID)
+                        .header("X-Internal-Token", "untrusted-client-value")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"documentType":"TERMS","bodyHtml":"","effectiveDate":"2027-01-01","publish":false}
@@ -112,6 +117,7 @@ class SupportSecurityTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.version").value("v1.0"))
                 .andExpect(jsonPath("$.data.status").value("DRAFT"));
+        auth.verify();
     }
 
     @Test
@@ -155,10 +161,12 @@ class SupportSecurityTest {
         draft.publish(now);
         given(registrations.publishDraft(1L)).willReturn(draft);
 
-        mvc.perform(post(PUBLISH_DRAFT_PATH, 1).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token"))
+        mvc.perform(post(PUBLISH_DRAFT_PATH, 1).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .header("X-Request-ID", REQUEST_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.version").value("v1.4"))
                 .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
+        auth.verify();
     }
 
     @Test
@@ -191,7 +199,7 @@ class SupportSecurityTest {
     @Test
     void rejectsWritesWhenAuthIsUnavailable() throws Exception {
         given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
-        auth.expect(requestTo("http://auth.test/api/auth/me")).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+        auth.expect(requestTo("http://auth.test/internal/auth/admin-access")).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
 
         mvc.perform(post(PUBLISH_DRAFT_PATH, 1).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token"))
                 .andExpect(status().isServiceUnavailable())
@@ -203,7 +211,7 @@ class SupportSecurityTest {
 
     private void rejectBothWrites(String token) throws Exception {
         given(jwtDecoder.decode(token)).willReturn(accessJwt(token, "ADMIN"));
-        auth.expect(ExpectedCount.twice(), requestTo("http://auth.test/api/auth/me"))
+        auth.expect(ExpectedCount.twice(), requestTo("http://auth.test/internal/auth/admin-access"))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
 
@@ -225,11 +233,11 @@ class SupportSecurityTest {
     }
 
     private void allowCurrentAdmin() {
-        auth.expect(requestTo("http://auth.test/api/auth/me"))
+        auth.expect(requestTo("http://auth.test/internal/auth/admin-access"))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer admin-token"))
-                .andRespond(withSuccess("""
-                        {"resultCode":"SUCCESS","data":{"accountId":1,"email":"admin@example.com","role":"ADMIN"}}
-                        """, MediaType.APPLICATION_JSON));
+                .andExpect(header("X-Internal-Token", INTERNAL_TOKEN))
+                .andExpect(header("X-Request-ID", REQUEST_ID))
+                .andRespond(withStatus(HttpStatus.NO_CONTENT));
     }
 
     /** 외부 Auth 호출과 응답을 검증하는 HTTP 테스트 설정이다. */
@@ -237,8 +245,8 @@ class SupportSecurityTest {
     static class AuthTestConfiguration {
 
         @Bean
-        RestClient.Builder testAuthClientBuilder() {
-            return RestClient.builder().baseUrl("http://auth.test");
+        RestClient.Builder testAuthClientBuilder(@Qualifier("authAccountClient") RestClient configuredClient) {
+            return configuredClient.mutate().baseUrl("http://auth.test");
         }
 
         @Bean

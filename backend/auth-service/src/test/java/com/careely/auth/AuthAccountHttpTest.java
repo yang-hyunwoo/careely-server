@@ -79,12 +79,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
     "careely.auth.consent.age-confirmation-version=v1",
     "careely.auth.consent.terms-version=v1",
-    "careely.auth.consent.privacy-version=v1"
+    "careely.auth.consent.privacy-version=v1",
+    "careely.auth.internal-service-token=auth-internal-token-test-value-0001"
 })
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
 class AuthAccountHttpTest {
 
+    private static final String INTERNAL_ADMIN_ACCESS = "/internal/auth/admin-access";
+    private static final String INTERNAL_TOKEN = "auth-internal-token-test-value-0001";
     private static final String APP_LOGIN = "/api/auth/app/login";
     private static final String WEB_LOGIN = "/api/auth/web/login";
     private static final String APP_REFRESH = "/api/auth/app/refresh";
@@ -532,11 +535,44 @@ class AuthAccountHttpTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.role").value("ADMIN"));
 
+        mvc.perform(get(INTERNAL_ADMIN_ACCESS).header("Authorization", bearer)
+                        .header("X-Internal-Token", INTERNAL_TOKEN))
+                .andExpect(status().isNoContent());
+
         changeAuthenticationState(accountId, role, status);
 
         mvc.perform(get("/api/auth/me").header("Authorization", bearer))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+        mvc.perform(get(INTERNAL_ADMIN_ACCESS).header("Authorization", bearer)
+                        .header("X-Internal-Token", INTERNAL_TOKEN))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @Transactional
+    void internalAdminAccessRequiresSingleInternalTokenAndAdministratorJwt() throws Exception {
+        long accountId = register("internal-admin@example.com");
+        String user = "Bearer " + tokens.createAccessToken(accountId, AuthRole.USER, 0);
+
+        mvc.perform(get(INTERNAL_ADMIN_ACCESS).header("X-Internal-Token", INTERNAL_TOKEN))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get(INTERNAL_ADMIN_ACCESS).header("X-Internal-Token", INTERNAL_TOKEN)
+                        .header("Authorization", user))
+                .andExpect(status().isForbidden());
+
+        changeAuthenticationState(accountId, AuthRole.ADMIN, AccountStatus.ACTIVE);
+        String admin = "Bearer " + tokens.createAccessToken(accountId, AuthRole.ADMIN, 0);
+        mvc.perform(get(INTERNAL_ADMIN_ACCESS).header("Authorization", admin)
+                        .header("X-Request-ID", "internal-auth-123"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("X-Request-ID", "internal-auth-123"));
+        mvc.perform(get(INTERNAL_ADMIN_ACCESS).header("Authorization", admin)
+                        .header("X-Internal-Token", "incorrect-token"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get(INTERNAL_ADMIN_ACCESS).header("Authorization", admin)
+                        .header("X-Internal-Token", INTERNAL_TOKEN, INTERNAL_TOKEN))
+                .andExpect(status().isUnauthorized());
     }
 
     private void changeAuthenticationState(long accountId, AuthRole role, AccountStatus status) {

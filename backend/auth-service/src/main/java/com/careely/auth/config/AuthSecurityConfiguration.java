@@ -1,11 +1,16 @@
 package com.careely.auth.config;
 
+import com.careely.auth.controller.InternalAdminController;
+import com.careely.auth.security.InternalAuthTokenFilter;
 import com.careely.security.jwt.AccessJwtAuthenticationConverter;
+import com.careely.spring.trace.RequestIdFilter;
 import com.careely.spring.security.ServletSecurityErrorHandler;
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
@@ -14,6 +19,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
@@ -33,7 +39,8 @@ public class AuthSecurityConfiguration {
             HttpSecurity http,
             ServletSecurityErrorHandler errorHandler,
             CookieCsrfTokenRepository csrfTokens,
-            @Value("${careely.auth.openapi-enabled}") boolean openApiEnabled
+            @Value("${careely.auth.openapi-enabled}") boolean openApiEnabled,
+        @Value("${careely.auth.internal-service-token}") String internalServiceToken
     ) throws Exception {
         var paths = PathPatternRequestMatcher.withDefaults();
         var webSessionPosts = new OrRequestMatcher(
@@ -56,6 +63,8 @@ public class AuthSecurityConfiguration {
                             }
                         }))
                 .requestCache(AbstractHttpConfigurer::disable)
+                .addFilterBefore(new InternalAuthTokenFilter(internalServiceToken, errorHandler),
+                        BearerTokenAuthenticationFilter.class)
                 .authorizeHttpRequests(requests -> {
                     requests.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                             .requestMatchers(HttpMethod.GET, JWKS_PATH, "/actuator/health").permitAll()
@@ -66,7 +75,9 @@ public class AuthSecurityConfiguration {
                         requests.requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**",
                                 "/scalar", "/scalar/**").permitAll();
                     }
-                    requests.anyRequest().authenticated();
+                    requests.requestMatchers(HttpMethod.GET, InternalAdminController.PATH).hasRole("ADMIN")
+                            .requestMatchers("/internal/**").denyAll()
+                            .anyRequest().authenticated();
                 })
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(errorHandler)
@@ -77,6 +88,13 @@ public class AuthSecurityConfiguration {
                         .accessDeniedHandler(errorHandler)
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(AccessJwtAuthenticationConverter.create())))
                 .build();
+    }
+
+    @Bean
+    FilterRegistrationBean<RequestIdFilter> requestIdFilterRegistration() {
+        var registration = new FilterRegistrationBean<>(new RequestIdFilter());
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        return registration;
     }
 
     @Bean
