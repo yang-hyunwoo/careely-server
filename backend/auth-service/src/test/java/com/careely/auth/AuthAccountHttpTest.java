@@ -130,7 +130,7 @@ class AuthAccountHttpTest {
 
     @Test
     void registersNormalizedAccountConsentsAndPendingMemberEvent() throws Exception {
-        long accountId = register("  New@example.com  ");
+        long accountId = register("  New@example.com  ", "\u00A0면접연습생\uFEFF");
 
         var account = accounts.findByEmail("new@example.com").orElseThrow();
         assertThat(account.id()).isEqualTo(accountId);
@@ -142,8 +142,47 @@ class AuthAccountHttpTest {
                 .filter(request -> Long.toString(accountId).equals(request.partitionKey()))
                 .findFirst().orElseThrow();
         assertThat(event).hasFieldOrPropertyWithValue("status", "PENDING");
-        assertThat(event.eventPayload()).containsOnlyKeys("event_id", "schema_version", "occurred_at", "userId");
+        assertThat(event.eventPayload()).containsOnlyKeys("event_id", "schema_version", "occurred_at", "userId",
+                "nickname").containsEntry("nickname", "면접연습생");
         assertThat(((Number) event.eventPayload().get("userId")).longValue()).isEqualTo(accountId);
+    }
+
+    @Test
+    void rejectsMissingAndInvalidSignupNicknames() throws Exception {
+        String body = registration("invalid-nickname@example.com", "  면접연습생  ");
+        for (String invalid : List.of("", "\"nickname\":\"a\",", "\"nickname\":\"abcdefghijklmnopqrstu\",")) {
+            mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                            .content(body.replace("\"nickname\":\"  면접연습생  \",", invalid)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+        }
+        assertThat(accounts.findByEmail("invalid-nickname@example.com")).isEmpty();
+    }
+
+    @Test
+    void concurrentSignupsWithTheSameNicknameReturnOneConflict() throws Exception {
+        var checked = new CountDownLatch(2);
+        doAnswer(invocation -> {
+            checked.countDown();
+            assertThat(checked.await(10, TimeUnit.SECONDS)).isTrue();
+            return false;
+        }).when(accounts).existsByNicknameClaim(anyString());
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> mvc.perform(post("/api/auth/register")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(registration("nickname-first@example.com", "\u00A0Pilot\uFEFF"))).andReturn());
+            var second = executor.submit(() -> mvc.perform(post("/api/auth/register")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(registration("nickname-second@example.com", "pilot"))).andReturn());
+            var one = first.get(15, TimeUnit.SECONDS);
+            var two = second.get(15, TimeUnit.SECONDS);
+
+            assertThat(List.of(one.getResponse().getStatus(), two.getResponse().getStatus()))
+                    .containsExactlyInAnyOrder(202, 409);
+            var conflict = one.getResponse().getStatus() == 409 ? one : two;
+            assertThat(body(conflict).path("errorCode").asString()).isEqualTo("DUPLICATE_NICKNAME");
+        }
     }
 
     @Test
@@ -565,8 +604,12 @@ class AuthAccountHttpTest {
     }
 
     private long register(String email) throws Exception {
+        return register(email, nicknameForEmail(email));
+    }
+
+    private long register(String email, String nickname) throws Exception {
         var response = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
-                        .content(registration(email)))
+                        .content(registration(email, nickname)))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.resultCode").value("SUCCESS"))
                 .andExpect(jsonPath("$.data.memberProfileStatus").value("PENDING"))
@@ -585,9 +628,18 @@ class AuthAccountHttpTest {
     }
 
     private static String registration(String email) {
+        return registration(email, nicknameForEmail(email));
+    }
+
+    private static String nicknameForEmail(String email) {
+        return "가입자-" + Integer.toUnsignedString(email.hashCode(), 36);
+    }
+
+    private static String registration(String email, String nickname) {
         return """
                 {
                   "email":"%s",
+                  "nickname":"%s",
                   "password":"%s",
                   "passwordConfirmation":"%s",
                   "consents":[
@@ -597,6 +649,6 @@ class AuthAccountHttpTest {
                     {"type":"MARKETING", "documentVersion":"v1", "agreed":false}
                   ]
                 }
-                """.formatted(email, PASSWORD, PASSWORD);
+                """.formatted(email, nickname, PASSWORD, PASSWORD);
     }
 }

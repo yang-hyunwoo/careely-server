@@ -27,6 +27,9 @@ public class AuthAccount {
     @Column(nullable = false, length = 254)
     private String email;
 
+    @Column(length = 64)
+    private String nicknameClaim;
+
     @Column(nullable = false, length = 255)
     private String passwordHash;
 
@@ -50,8 +53,9 @@ public class AuthAccount {
     protected AuthAccount() {
     }
 
-    private AuthAccount(String email, String passwordHash, Instant now) {
+    private AuthAccount(String email, String nicknameClaim, String passwordHash, Instant now) {
         this.email = email;
+        this.nicknameClaim = nicknameClaim;
         this.passwordHash = passwordHash;
         this.role = AuthRole.USER;
         this.status = AccountStatus.ACTIVE;
@@ -59,8 +63,8 @@ public class AuthAccount {
         this.updatedAt = now;
     }
 
-    public static AuthAccount register(String email, String passwordHash, Instant now) {
-        return new AuthAccount(email, passwordHash, now);
+    public static AuthAccount register(String email, String nicknameClaim, String passwordHash, Instant now) {
+        return new AuthAccount(email, nicknameClaim, passwordHash, now);
     }
 
     public Long id() {
