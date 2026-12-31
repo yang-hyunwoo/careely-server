@@ -10,6 +10,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.experimental.Accessors;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -24,6 +26,8 @@ public class MemberProfileCreationRequested {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Getter
+    @Accessors(fluent = true)
     private Long id;
 
     @Column(nullable = false, length = 40)
@@ -61,10 +65,6 @@ public class MemberProfileCreationRequested {
         this.createdAt = createdAt;
         this.nextAttemptAt = createdAt;
         this.payloadJson = Map.of("userId", userId, "nickname", nickname);
-    }
-
-    public Long id() {
-        return id;
     }
 
     public String partitionKey() {

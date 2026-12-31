@@ -12,12 +12,17 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.experimental.Accessors;
 
 /**
  * 이메일 자격 증명과 계정의 인증 상태를 보관한다.
  */
 @Entity
 @Table(name = "users")
+@Getter
+@Accessors(fluent = true)
 public class AuthAccount {
 
     @Id
@@ -28,6 +33,7 @@ public class AuthAccount {
     private String email;
 
     @Column(length = 64)
+    @Getter(AccessLevel.NONE)
     private String nicknameClaim;
 
     @Column(nullable = false, length = 255)
@@ -39,15 +45,18 @@ public class AuthAccount {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
+    @Getter(AccessLevel.NONE)
     private AccountStatus status;
 
     @Column(nullable = false)
     private int authVersion;
 
     @Column(nullable = false)
+    @Getter(AccessLevel.NONE)
     private Instant createdAt;
 
     @Column(nullable = false)
+    @Getter(AccessLevel.NONE)
     private Instant updatedAt;
 
     protected AuthAccount() {
@@ -65,26 +74,6 @@ public class AuthAccount {
 
     public static AuthAccount register(String email, String nicknameClaim, String passwordHash, Instant now) {
         return new AuthAccount(email, nicknameClaim, passwordHash, now);
-    }
-
-    public Long id() {
-        return id;
-    }
-
-    public String email() {
-        return email;
-    }
-
-    public String passwordHash() {
-        return passwordHash;
-    }
-
-    public AuthRole role() {
-        return role;
-    }
-
-    public int authVersion() {
-        return authVersion;
     }
 
     public boolean canAuthenticate() {
