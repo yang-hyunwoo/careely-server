@@ -1,10 +1,8 @@
 package com.careely.support.security;
 
-import com.careely.spring.dto.response.ApiResponse;
 import com.careely.spring.error.enums.CommonApiErrorCode;
 import com.careely.spring.exception.ApiException;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -22,14 +20,15 @@ public class CurrentAdminAuthorization {
     }
 
     public Long requireActiveAdmin(Jwt jwt) {
-        long accountId = Long.parseLong(jwt.getSubject());
-        ApiResponse<CurrentAccount> response;
         try {
-            response = authAccountClient.get()
-                    .uri("/api/auth/me")
+            var response = authAccountClient.get()
+                    .uri("/internal/auth/admin-access")
                     .headers(headers -> headers.setBearerAuth(jwt.getTokenValue()))
                     .retrieve()
-                    .body(new ParameterizedTypeReference<ApiResponse<CurrentAccount>>() { });
+                    .toBodilessEntity();
+            if (response.getStatusCode() != HttpStatus.NO_CONTENT) {
+                throw new ApiException(AdminAuthorizationErrorCode.AUTH_ACCOUNT_CHECK_UNAVAILABLE);
+            }
         } catch (RestClientResponseException exception) {
             int status = exception.getStatusCode().value();
             if (status == 401 || status == 403) {
@@ -39,18 +38,6 @@ public class CurrentAdminAuthorization {
         } catch (RestClientException exception) {
             throw new ApiException(AdminAuthorizationErrorCode.AUTH_ACCOUNT_CHECK_UNAVAILABLE);
         }
-
-        if (response == null || !"SUCCESS".equals(response.resultCode()) || response.data() == null) {
-            throw new ApiException(AdminAuthorizationErrorCode.AUTH_ACCOUNT_CHECK_UNAVAILABLE);
-        }
-        if (response.data().accountId() != accountId || !"ADMIN".equals(response.data().role())) {
-            throw new ApiException(CommonApiErrorCode.FORBIDDEN);
-        }
-        return accountId;
-    }
-
-    /** Auth 응답에서 관리자 확인에 필요한 필드다. */
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    private record CurrentAccount(long accountId, String role) {
+        return Long.valueOf(jwt.getSubject());
     }
 }

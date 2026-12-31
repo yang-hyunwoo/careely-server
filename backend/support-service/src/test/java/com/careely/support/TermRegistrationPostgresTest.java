@@ -22,7 +22,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest(properties = {
     "spring.datasource.url=${SUPPORT_TEST_DB_URL}",
     "spring.datasource.username=${SUPPORT_TEST_DB_USERNAME}",
-    "spring.datasource.password=${SUPPORT_TEST_DB_PASSWORD:}"
+    "spring.datasource.password=${SUPPORT_TEST_DB_PASSWORD:}",
+    "INTERNAL_SERVICE_TOKEN=support-internal-token-test-value-001"
 })
 class TermRegistrationPostgresTest {
 

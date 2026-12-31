@@ -10,7 +10,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AuthAccountClientConfigurationTest {
 
     private final ApplicationContextRunner context = new ApplicationContextRunner()
-            .withUserConfiguration(AuthAccountClientConfiguration.class);
+            .withUserConfiguration(AuthAccountClientConfiguration.class)
+            .withPropertyValues("careely.support.internal-service-token=support-internal-token-test-value-001");
 
     @Test
     void rejectsHttpInProduction() {

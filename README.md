@@ -90,6 +90,23 @@ $env:SUPPORT_JWT_JWKS_URI = 'http://localhost:9081/api/auth/.well-known/jwks.jso
 지정합니다. Support가 신뢰하는 인증서로 TLS를 제공해야 하며, `prod`에서 HTTP 주소를 지정하면 시작이 실패합니다.
 로컬 기본 주소는 `http://localhost:8081`입니다. Auth를 `9081`로 실행하면 Support를 실행하는 PowerShell에서도
 `$env:AUTH_SERVICE_URL = 'http://localhost:9081'`을 설정합니다.
+
+운영 배포는 다음 순서로 진행합니다.
+
+1. Auth와 Support 양쪽에 동일한 `INTERNAL_SERVICE_TOKEN`을 비밀 설정으로 주입합니다.
+2. Auth를 먼저 배포합니다. 운영 내부 HTTPS 주소로 `GET /internal/auth/admin-access`를 호출해
+   내부 서비스 토큰과 현재 활성 관리자의 Access JWT로 `204 No Content`를 받는지 확인합니다.
+3. Auth 내부 API의 정상 응답을 확인한 뒤 Support를 배포합니다.
+
+로컬에서는 다음 명령을 실행한 PowerShell에서 두 서비스를 시작하거나, 생성한 값을 Git에서 제외된
+`.env`에 설정합니다.
+
+```powershell
+$env:INTERNAL_SERVICE_TOKEN = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+```
+
+Support는 Auth의 `GET /internal/auth/admin-access`에 내부 서비스 토큰, 관리자 Access JWT와 `X-Request-ID`를
+전달합니다. 이 엔드포인트는 Gateway와 공개 OpenAPI에 노출되지 않습니다.
 운영 DB 접속 정보는 `SUPPORT_DB_URL`, `SUPPORT_DB_USERNAME`, `SUPPORT_DB_PASSWORD`로 설정합니다.
 Auth에서 `AUTH_JWT_ISSUER` 또는 `AUTH_JWT_ACCESS_AUDIENCE`를 변경했다면 Support에도 같은 값을 설정합니다.
 
