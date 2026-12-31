@@ -87,6 +87,7 @@
 - 호출 측의 전용 HTTP 클라이언트에서 `common-security`의 `InternalServiceToken.applyTo`로 `X-Internal-Token`을 설정하고 `common-spring`의 요청 ID 전파를 적용한다. 외부 요청의 내부 토큰 헤더를 그대로 전달하지 않는다.
 - 수신 측은 내부 API 처리 전에 `InternalServiceToken.matches`에 해당 헤더의 모든 값을 넘겨 검증한다. 누락·중복·불일치 시 401을 반환하고, 내부 토큰을 사용자 인증이나 자원 인가에 사용하지 않는다.
 - 내부 토큰은 환경별 비밀 설정으로 주입한다. 임의 생성한 URL-safe 토큰을 사용하고 소스·로그·응답에 기록하지 않는다. 내부 HTTP 요청은 신뢰할 수 있는 서비스 주소에만 전송한다.
+- 운영 환경에서 `X-Internal-Token`을 사용하는 서비스 간 호출은 HTTPS 또는 동등한 암호화 전송을 사용한다.
 
 ## Failure Paths
 
