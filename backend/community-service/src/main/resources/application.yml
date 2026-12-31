@@ -1,10 +1,40 @@
 spring:
   application:
     name: community-service
+  config:
+    import: "optional:file:./.env[.properties]"
+  datasource:
+    url: '${COMMUNITY_DB_URL:jdbc:postgresql://127.0.0.1:5438/careely_community}'
+    username: ${COMMUNITY_DB_USERNAME:careely}
+    password: ${COMMUNITY_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+careely:
+  community:
+    auth-base-url: ${AUTH_SERVICE_URL:http://localhost:8081}
+    jwt:
+      jwk-set-uri: '${AUTH_JWKS_URL:http://localhost:8081/api/auth/.well-known/jwks.json}'
+      issuer: ${AUTH_JWT_ISSUER:careely-auth}
+      audience: ${AUTH_JWT_ACCESS_AUDIENCE:careely-api}
 server:
   port: ${SERVER_PORT:8086}
+springdoc:
+  api-docs:
+    enabled: ${COMMUNITY_API_DOCS_ENABLED:false}
+scalar:
+  enabled: ${COMMUNITY_API_DOCS_ENABLED:false}
 management:
   endpoints:
     web:
       exposure:
         include: health
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+careely:
+  community:
+    auth-base-url: ${AUTH_SERVICE_URL}
