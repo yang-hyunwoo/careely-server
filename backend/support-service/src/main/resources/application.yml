@@ -1,10 +1,46 @@
 spring:
+  config:
+    import: 'optional:file:./.env[.properties]'
   application:
     name: support-service
+  datasource:
+    url: ${SUPPORT_DB_URL:jdbc:postgresql://127.0.0.1:5438/careely_support}
+    username: ${SUPPORT_DB_USERNAME:careely}
+    password: ${SUPPORT_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
 server:
   port: ${SERVER_PORT:8087}
+springdoc:
+  api-docs:
+    enabled: ${SUPPORT_OPENAPI_ENABLED:false}
+scalar:
+  enabled: ${SUPPORT_OPENAPI_ENABLED:false}
+careely:
+  support:
+    auth-base-url: ${AUTH_SERVICE_URL:http://localhost:8081}
+    jwt:
+      jwks-uri: ${SUPPORT_JWT_JWKS_URI:http://localhost:8081/api/auth/.well-known/jwks.json}
+      issuer: ${AUTH_JWT_ISSUER:careely-auth}
+      audience: ${AUTH_JWT_ACCESS_AUDIENCE:careely-api}
 management:
   endpoints:
     web:
       exposure:
         include: health
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+  datasource:
+    url: ${SUPPORT_DB_URL}
+    username: ${SUPPORT_DB_USERNAME}
+    password: ${SUPPORT_DB_PASSWORD}
+careely:
+  support:
+    auth-base-url: ${AUTH_SERVICE_URL}
+    jwt:
+      jwks-uri: ${SUPPORT_JWT_JWKS_URI}
