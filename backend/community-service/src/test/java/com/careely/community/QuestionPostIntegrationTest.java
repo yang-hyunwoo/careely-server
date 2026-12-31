@@ -1,20 +1,33 @@
 package com.careely.community;
 
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.web.client.RestClient;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -43,6 +56,14 @@ class QuestionPostIntegrationTest {
 
     @Autowired
     private ObjectMapper json;
+
+    @Autowired
+    private MockRestServiceServer auth;
+
+    @BeforeEach
+    void resetAuth() {
+        auth.reset();
+    }
 
     @DynamicPropertySource
     static void configurePostgres(DynamicPropertyRegistry properties) {
@@ -96,6 +117,11 @@ class QuestionPostIntegrationTest {
 
         mvc.perform(post(ADMIN_POSTS + "/{id}/hide", id).with(actor(10L, "USER")))
             .andExpect(status().isForbidden());
+        auth.expect(requestTo("http://auth.test/api/auth/me"))
+            .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer access-30"))
+            .andRespond(withSuccess("""
+                {"resultCode":"SUCCESS","data":{"accountId":30,"email":"admin@example.com","role":"ADMIN"}}
+                """, MediaType.APPLICATION_JSON));
         mvc.perform(post(ADMIN_POSTS + "/{id}/hide", id).with(actor(30L, "ADMIN")))
             .andExpect(status().isNoContent());
         mvc.perform(get(POSTS + "/{id}", id)).andExpect(status().isNotFound());
@@ -126,8 +152,93 @@ class QuestionPostIntegrationTest {
             .andExpect(jsonPath("$.paths['" + ADMIN_POSTS + "/{id}/hide'].post.responses['409']").exists());
     }
 
+    @Test
+    void preservesPublishedPostWhenAdministratorRoleWasRevoked() throws Exception {
+        long id = createPublishedPost();
+        auth.expect(requestTo("http://auth.test/api/auth/me"))
+            .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer access-31"))
+            .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+        mvc.perform(post(ADMIN_POSTS + "/{id}/hide", id).with(actor(31L, "ADMIN")))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+
+        auth.verify();
+        assertPostIsPublished(id);
+    }
+
+    @Test
+    void preservesPublishedPostWhenAdministratorAccountWasSuspended() throws Exception {
+        long id = createPublishedPost();
+        auth.expect(requestTo("http://auth.test/api/auth/me"))
+            .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer access-32"))
+            .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
+
+        mvc.perform(post(ADMIN_POSTS + "/{id}/hide", id).with(actor(32L, "ADMIN")))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+
+        auth.verify();
+        assertPostIsPublished(id);
+    }
+
+    @Test
+    void preservesPublishedPostWhenAuthIsUnavailable() throws Exception {
+        long id = createPublishedPost();
+        auth.expect(requestTo("http://auth.test/api/auth/me"))
+            .andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+        mvc.perform(post(ADMIN_POSTS + "/{id}/hide", id).with(actor(33L, "ADMIN")))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.errorCode").value("AUTH_ACCOUNT_CHECK_UNAVAILABLE"));
+
+        auth.verify();
+        assertPostIsPublished(id);
+    }
+
+    private long createPublishedPost() throws Exception {
+        String response = mvc.perform(post(POSTS).with(actor(10L, "USER"))
+                .contentType("application/json")
+                .content("""
+                    {"title":"관리자 권한 확인","questionText":"질문 본문"}
+                    """))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        long id = json.readTree(response).path("data").path("id").asLong();
+        mvc.perform(post(POSTS + "/{id}/publish", id).with(actor(10L, "USER")))
+            .andExpect(status().isNoContent());
+        return id;
+    }
+
+    private void assertPostIsPublished(long id) throws Exception {
+        mvc.perform(get(POSTS + "/{id}", id))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
+    }
+
     private static RequestPostProcessor actor(long id, String role) {
-        return jwt().jwt(token -> token.subject(Long.toString(id)))
+        return jwt().jwt(token -> token.subject(Long.toString(id)).tokenValue("access-" + id))
             .authorities(new SimpleGrantedAuthority("ROLE_" + role));
+    }
+
+    /** Auth 계정 조회를 HTTP 요청 수준에서 검증하는 테스트 클라이언트다. */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class AuthClientTestConfiguration {
+
+        @Bean
+        RestClient.Builder testAuthClientBuilder() {
+            return RestClient.builder().baseUrl("http://auth.test");
+        }
+
+        @Bean
+        MockRestServiceServer mockAuthServer(RestClient.Builder testAuthClientBuilder) {
+            return MockRestServiceServer.bindTo(testAuthClientBuilder).build();
+        }
+
+        @Bean
+        @Primary
+        RestClient testAuthClient(RestClient.Builder testAuthClientBuilder, MockRestServiceServer mockAuthServer) {
+            return testAuthClientBuilder.build();
+        }
     }
 }
