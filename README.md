@@ -123,6 +123,7 @@ Support는 Auth의 `GET /internal/auth/admin-access`에 내부 서비스 토큰,
 Auth에서 `AUTH_JWT_ISSUER` 또는 `AUTH_JWT_ACCESS_AUDIENCE`를 변경했다면 Support에도 같은 값을 설정합니다.
 
 관리자 Access JWT로 `POST /api/support/v1/admin/terms`를 호출해 새 버전을 등록합니다.
+기존 `/api/support/admin/terms` 목록·등록과 `/api/support/admin/terms/{id}/publish` 경로도 같은 계약을 지원합니다.
 요청은 `documentType`(`TERMS`, `PRIVACY_POLICY`, `PRIVACY_COLLECTION_CONSENT`), `bodyHtml`,
 `effectiveDate`(`YYYY-MM-DD`), `publish`를 받습니다. 버전은 문서 종류마다 `v1.0`, `v1.1` 순으로 부여합니다.
 `publish=false`는 `DRAFT`를 저장합니다. `publish=true`는 즉시 `PUBLISHED`로 등록하고

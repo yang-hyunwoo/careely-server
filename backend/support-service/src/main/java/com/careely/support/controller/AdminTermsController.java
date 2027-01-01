@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** 관리자 약관 조회, 등록 및 게시 요청을 처리한다. */
 @RestController
-@RequestMapping("/api/support/v1/admin/terms")
+@RequestMapping({"/api/support/admin/terms", "/api/support/v1/admin/terms"})
 @RequiredArgsConstructor
 public class AdminTermsController implements AdminTermsApi {
 
