@@ -1,6 +1,6 @@
 package com.careely.support.controller.docs;
 
-import com.careely.spring.dto.response.ApiResponse;
+import com.careely.spring.dto.response.Response;
 import com.careely.support.dto.request.TermRegistrationRequest;
 import com.careely.support.dto.response.TermListResponse;
 import com.careely.support.dto.response.TermRegistrationResponse;
@@ -23,7 +23,7 @@ public interface AdminTermsApi {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "인증 필요")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "현재 활성 관리자 계정 필요")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "관리자 권한 확인 불가")
-    ResponseEntity<ApiResponse<TermListResponse>> listTerms(
+    ResponseEntity<Response<TermListResponse>> listTerms(
         @Parameter(hidden = true) Jwt jwt,
         @Parameter(description = "0부터 시작하는 페이지 번호. 기본값은 0입니다.", example = "0") int page,
         @Parameter(description = "페이지 크기. 기본값은 20이며 1에서 100까지 허용합니다.", example = "20") int size
@@ -37,7 +37,7 @@ public interface AdminTermsApi {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "인증 필요")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "현재 활성 관리자 계정 필요")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "관리자 권한 확인 불가")
-    ResponseEntity<ApiResponse<TermRegistrationResponse>> registerTerms(
+    ResponseEntity<Response<TermRegistrationResponse>> registerTerms(
         @Parameter(hidden = true) Jwt jwt,
         TermRegistrationRequest request
     );
@@ -52,7 +52,7 @@ public interface AdminTermsApi {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "관리자 권한 확인 불가")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "존재하지 않는 약관 버전")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "게시 전 초안이 아닌 버전")
-    ResponseEntity<ApiResponse<TermRegistrationResponse>> publishDraft(
+    ResponseEntity<Response<TermRegistrationResponse>> publishDraft(
         @Parameter(hidden = true) Jwt jwt,
         @Parameter(description = "게시할 초안의 양수 약관 버전 ID", example = "1") Long id
     );

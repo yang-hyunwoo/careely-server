@@ -34,6 +34,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.client.RestClient;
 
+import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -88,6 +89,8 @@ class SupportSecurityTest {
         mvc.perform(get(termsPath).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
                         .header("X-Request-ID", REQUEST_ID))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.httpCode").value(200))
+                .andExpect(jsonPath("$.timestamp").value(endsWith("Z")))
                 .andExpect(jsonPath("$.data.items").isEmpty())
                 .andExpect(jsonPath("$.data.page").value(0))
                 .andExpect(jsonPath("$.data.totalElements").value(0));
@@ -115,7 +118,7 @@ class SupportSecurityTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
                         .header("X-Request-ID", REQUEST_ID))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"));
         auth.verify();
         verifyNoInteractions(versions);
     }
@@ -133,7 +136,7 @@ class SupportSecurityTest {
     void returnsUnauthorizedWithoutBearerToken(String termsPath) throws Exception {
         mvc.perform(post(termsPath))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"));
     }
 
     @Test
@@ -142,7 +145,7 @@ class SupportSecurityTest {
 
         mvc.perform(post(ADMIN_TERMS_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"));
     }
 
     @ParameterizedTest
@@ -152,7 +155,7 @@ class SupportSecurityTest {
 
         mvc.perform(post(termsPath).header(HttpHeaders.AUTHORIZATION, "Bearer user-token"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+                .andExpect(jsonPath("$.errCode").value("FORBIDDEN"));
     }
 
     @ParameterizedTest
@@ -173,6 +176,8 @@ class SupportSecurityTest {
                                 {"documentType":"TERMS","bodyHtml":"","effectiveDate":"2027-01-01","publish":false}
                                 """))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.httpCode").value(201))
+                .andExpect(jsonPath("$.timestamp").value(endsWith("Z")))
                 .andExpect(jsonPath("$.data.version").value("v1.0"))
                 .andExpect(jsonPath("$.data.status").value("DRAFT"));
         auth.verify();
@@ -189,7 +194,10 @@ class SupportSecurityTest {
                                 {"documentType":"TERMS","bodyHtml":"","effectiveDate":"2027-01-01","publish":true}
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.httpCode").value(400))
+                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.errCodeMsg").value("요청 내용을 확인해 주세요."))
+                .andExpect(jsonPath("$.timestamp").value(endsWith("Z")));
     }
 
     @ParameterizedTest
@@ -198,7 +206,7 @@ class SupportSecurityTest {
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['" + termsPath + "'].get.responses['200'].content.*.schema['$ref']")
-                        .value(hasItem("#/components/schemas/ApiResponseTermListResponse")))
+                        .value(hasItem("#/components/schemas/ResponseTermListResponse")))
                 .andExpect(jsonPath("$.paths['" + termsPath + "'].post.responses['201']").exists())
                 .andExpect(jsonPath("$.paths['" + termsPath + "/{id}/publish'].post.responses['200']").exists())
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
@@ -227,6 +235,8 @@ class SupportSecurityTest {
         mvc.perform(post(termsPath + "/{id}/publish", 1).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
                         .header("X-Request-ID", REQUEST_ID))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.httpCode").value(200))
+                .andExpect(jsonPath("$.timestamp").value(endsWith("Z")))
                 .andExpect(jsonPath("$.data.version").value("v1.4"))
                 .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
         auth.verify();
@@ -238,10 +248,16 @@ class SupportSecurityTest {
 
         mvc.perform(post(PUBLISH_DRAFT_PATH, "invalid").header(HttpHeaders.AUTHORIZATION, "Bearer admin-token"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.httpCode").value(400))
+                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.errCodeMsg").value("요청 내용을 확인해 주세요."))
+                .andExpect(jsonPath("$.timestamp").value(endsWith("Z")));
         mvc.perform(post(PUBLISH_DRAFT_PATH, 0).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.httpCode").value(400))
+                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.errCodeMsg").value("요청 내용을 확인해 주세요."))
+                .andExpect(jsonPath("$.timestamp").value(endsWith("Z")));
     }
 
     @Test
@@ -266,7 +282,7 @@ class SupportSecurityTest {
 
         mvc.perform(post(PUBLISH_DRAFT_PATH, 1).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token"))
                 .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.errorCode").value("AUTH_ACCOUNT_CHECK_UNAVAILABLE"));
+                .andExpect(jsonPath("$.errCode").value("AUTH_ACCOUNT_CHECK_UNAVAILABLE"));
 
         auth.verify();
         verifyNoInteractions(registrations);
@@ -286,10 +302,10 @@ class SupportSecurityTest {
                                 "effectiveDate":"2027-01-01","publish":true}
                                 """))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+                .andExpect(jsonPath("$.errCode").value("FORBIDDEN"));
         mvc.perform(post(PUBLISH_DRAFT_PATH, 1).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+                .andExpect(jsonPath("$.errCode").value("FORBIDDEN"));
 
         auth.verify();
         verifyNoInteractions(registrations);
