@@ -44,12 +44,13 @@ public class SupportSecurityConfiguration {
                                     "/api/support/v1/admin/terms/{id}").hasRole("ADMIN")
                             .requestMatchers(HttpMethod.PATCH, "/api/support/v1/admin/terms/{id}").hasRole("ADMIN")
                             .requestMatchers(HttpMethod.POST, "/api/support/v1/admin/terms",
-                                    "/api/support/v1/admin/terms/{id}/publish",
-                                    "/api/support/v1/admin/terms/{id}/discard").hasRole("ADMIN");
+                                    "/api/support/v1/admin/terms/{id}/publish").hasRole("ADMIN");
                     if (openApiEnabled) {
                         requests.requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**",
                                 "/scalar", "/scalar/**").permitAll();
                     }
+                    requests.requestMatchers(HttpMethod.POST, "/api/support/v1/admin/terms/{id}/discard")
+                            .hasRole("ADMIN");
                     requests.anyRequest().denyAll();
                 })
                 .exceptionHandling(exceptions -> exceptions
