@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping({"/api/admin/community/question-posts", "/api/community/v1/admin/question-posts"})
+@RequestMapping("/api/community/v1/admin/question-posts")
 public class AdminQuestionPostController implements AdminQuestionPostApi {
 
     private final QuestionPostService posts;

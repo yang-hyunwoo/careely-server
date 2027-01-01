@@ -26,7 +26,7 @@ public class CurrentAdminAuthorization {
         CurrentAccountResponse response;
         try {
             response = authAccountClient.get()
-                    .uri("/api/auth/me")
+                    .uri("/api/auth/v1/me")
                     .headers(headers -> headers.setBearerAuth(jwt.getTokenValue()))
                     .retrieve()
                     .body(CurrentAccountResponse.class);
