@@ -1,7 +1,7 @@
 package com.careely.spring.exception;
 
 import com.careely.jpa.pagination.PageRequests;
-import com.careely.spring.dto.response.ApiResponse;
+import com.careely.spring.dto.response.Response;
 import com.careely.spring.error.enums.CommonApiErrorCode;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -22,6 +22,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -38,7 +39,7 @@ class ApiExceptionHandlerTests {
     void mapsInvalidPageOffsetToBadRequest() throws Exception {
         mvc.perform(post("/invalid-page"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"));
     }
 
     private final MockMvc mvc;
@@ -55,7 +56,7 @@ class ApiExceptionHandlerTests {
                         .content("{\"name\":\"\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.resultCode").value("ERROR"))
-                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"))
                 .andExpect(jsonPath("$.data[0].field").value("name"))
                 .andExpect(jsonPath("$.data[0].message").value("필수 입력 항목입니다."));
     }
@@ -93,7 +94,7 @@ class ApiExceptionHandlerTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"))
                 .andExpect(jsonPath("$.message").value("요청 내용을 확인해 주세요."));
     }
 
@@ -103,7 +104,7 @@ class ApiExceptionHandlerTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"forbidden\"}"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+                .andExpect(jsonPath("$.errCode").value("FORBIDDEN"));
     }
 
     @Test
@@ -112,7 +113,7 @@ class ApiExceptionHandlerTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"failure\"}"))
                 .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.errorCode").value("INTERNAL_ERROR"))
+                .andExpect(jsonPath("$.errCode").value("INTERNAL_ERROR"))
                 .andExpect(jsonPath("$.message").value("요청을 처리하지 못했습니다."));
     }
 
@@ -120,7 +121,7 @@ class ApiExceptionHandlerTests {
     void preservesNotFoundStatus() throws Exception {
         mvc.perform(get("/missing"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
+                .andExpect(jsonPath("$.errCode").value("NOT_FOUND"));
     }
 
     @Test
@@ -128,14 +129,15 @@ class ApiExceptionHandlerTests {
         mvc.perform(get("/examples"))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(header().string("Allow", "POST"))
-                .andExpect(jsonPath("$.errorCode").value("METHOD_NOT_ALLOWED"));
+                .andExpect(jsonPath("$.errCode").value("METHOD_NOT_ALLOWED"));
     }
 
     @Test
     void preservesUnsupportedMediaTypeStatus() throws Exception {
         mvc.perform(post("/examples").contentType(MediaType.TEXT_PLAIN).content("name"))
                 .andExpect(status().isUnsupportedMediaType())
-                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.httpCode").value(415))
+                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"));
     }
 
     /**
@@ -159,29 +161,29 @@ class ApiExceptionHandlerTests {
         }
 
         @PostMapping("/examples")
-        ApiResponse<String> createExample(@Valid @RequestBody ExampleRequest request) {
+        ResponseEntity<Response<String>> createExample(@Valid @RequestBody ExampleRequest request) {
             if ("forbidden".equals(request.name())) {
                 throw new ApiException(CommonApiErrorCode.FORBIDDEN);
             }
             if ("failure".equals(request.name())) {
                 throw new IllegalStateException("sensitive failure detail");
             }
-            return ApiResponse.success("생성했습니다.", request.name());
+            return Response.ok("생성했습니다.", request.name());
         }
 
         @PostMapping("/names")
-        ApiResponse<String> createName(@Valid @RequestBody NameRequest request) {
-            return ApiResponse.success("생성했습니다.", request.name());
+        ResponseEntity<Response<String>> createName(@Valid @RequestBody NameRequest request) {
+            return Response.ok("생성했습니다.", request.name());
         }
 
         @PostMapping("/service-names")
-        ApiResponse<String> createServiceName(@Valid @RequestBody ServiceNameRequest request) {
-            return ApiResponse.success("생성했습니다.", request.name());
+        ResponseEntity<Response<String>> createServiceName(@Valid @RequestBody ServiceNameRequest request) {
+            return Response.ok("생성했습니다.", request.name());
         }
 
         @PostMapping("/emails")
-        ApiResponse<String> createEmail(@Valid @RequestBody EmailRequest request) {
-            return ApiResponse.success("생성했습니다.", request.email());
+        ResponseEntity<Response<String>> createEmail(@Valid @RequestBody EmailRequest request) {
+            return Response.ok("생성했습니다.", request.email());
         }
     }
 

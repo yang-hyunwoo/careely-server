@@ -41,7 +41,7 @@ Auth의 JWKS 경로는 `/api/auth/.well-known/jwks.json`이다.
 
 인증 정보가 없거나 Access JWT 검증이 실패하면 HTTP 401과 `UNAUTHORIZED`를 반환한다.
 인증됐지만 필요한 역할이 없으면 HTTP 403과 `FORBIDDEN`을 반환한다.
-두 경우 모두 `ApiResponse` JSON 형식을 사용하며, Bearer 인증의 `WWW-Authenticate` 헤더를 유지한다.
+두 경우 모두 `Response` JSON 형식을 사용하며, Bearer 인증의 `WWW-Authenticate` 헤더를 유지한다.
 
 이 어댑터는 Spring MVC용이다. Gateway는 WebFlux이므로 별도 보안 응답 연결이 필요하다.
 Gateway를 거친 요청도 최종 서비스에서 JWT와 권한을 검증해야 한다.
