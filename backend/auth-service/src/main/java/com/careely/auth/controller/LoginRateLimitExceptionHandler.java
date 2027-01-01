@@ -2,7 +2,7 @@ package com.careely.auth.controller;
 
 import com.careely.auth.service.AuthErrorCode;
 import com.careely.auth.service.LoginRateLimitExceededException;
-import com.careely.spring.dto.response.ApiResponse;
+import com.careely.spring.dto.response.Response;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -16,9 +16,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice(assignableTypes = LoginController.class)
 public class LoginRateLimitExceptionHandler {
     @ExceptionHandler(LoginRateLimitExceededException.class)
-    public ResponseEntity<ApiResponse<Void>> handleLoginRateLimit(LoginRateLimitExceededException exception) {
-        return ResponseEntity.status(429)
+    public ResponseEntity<Response<Void>> handleLoginRateLimit(LoginRateLimitExceededException exception) {
+        var error = AuthErrorCode.LOGIN_RATE_LIMITED;
+        return ResponseEntity.status(error.httpStatus())
                 .header(HttpHeaders.RETRY_AFTER, Long.toString(exception.retryAfterSeconds()))
-                .body(ApiResponse.error(AuthErrorCode.LOGIN_RATE_LIMITED, null));
+                .body(Response.errorBody(error.httpStatus(), error, null));
     }
 }

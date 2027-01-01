@@ -159,7 +159,7 @@ class AuthAccountHttpTest {
             mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                             .content(body.replace("\"nickname\":\"  면접연습생  \",", invalid)))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+                    .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"));
         }
         assertThat(accounts.findByEmail("invalid-nickname@example.com")).isEmpty();
     }
@@ -186,7 +186,7 @@ class AuthAccountHttpTest {
             assertThat(List.of(one.getResponse().getStatus(), two.getResponse().getStatus()))
                     .containsExactlyInAnyOrder(202, 409);
             var conflict = one.getResponse().getStatus() == 409 ? one : two;
-            assertThat(body(conflict).path("errorCode").asString()).isEqualTo("DUPLICATE_NICKNAME");
+            assertThat(body(conflict).path("errCode").asString()).isEqualTo("DUPLICATE_NICKNAME");
         }
     }
 
@@ -197,13 +197,13 @@ class AuthAccountHttpTest {
         mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                         .content(registration(" DUPLICATE@example.com ")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.errorCode").value("DUPLICATE_EMAIL"));
+                .andExpect(jsonPath("$.errCode").value("DUPLICATE_EMAIL"));
 
         mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                         .content(registration("invalid-consent@example.com").replace(
                                 "\"PRIVACY\", \"documentVersion\":\"v1\"", "\"PRIVACY\", \"documentVersion\":\"old\"")))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorCode").value("INVALID_REGISTRATION"));
+                .andExpect(jsonPath("$.errCode").value("INVALID_REGISTRATION"));
 
         assertThat(accounts.existsByEmail("invalid-consent@example.com")).isFalse();
     }
@@ -293,7 +293,7 @@ class AuthAccountHttpTest {
 
         mvc.perform(post(WEB_LOGIN).contentType(MediaType.APPLICATION_JSON).content(credentials))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+                .andExpect(jsonPath("$.errCode").value("FORBIDDEN"));
 
         var csrf = mvc.perform(get("/api/auth/csrf"))
                 .andExpect(status().isOk())
@@ -318,7 +318,7 @@ class AuthAccountHttpTest {
             mvc.perform(post(APP_LOGIN).contentType(MediaType.APPLICATION_JSON)
                             .content(credentials(email, "wrong-password")))
                     .andExpect(status().isUnauthorized())
-                    .andExpect(jsonPath("$.errorCode").value("INVALID_CREDENTIALS"));
+                    .andExpect(jsonPath("$.errCode").value("INVALID_CREDENTIALS"));
         }
 
         mvc.perform(post(APP_LOGIN).contentType(MediaType.APPLICATION_JSON)
@@ -334,15 +334,21 @@ class AuthAccountHttpTest {
         doThrow(new ApiException(AuthErrorCode.LOGIN_LIMIT_UNAVAILABLE)).when(loginAttempts)
                 .checkAttempt("unavailable@example.com");
 
-        mvc.perform(post(APP_LOGIN).contentType(MediaType.APPLICATION_JSON)
+        var limited = mvc.perform(post(APP_LOGIN).contentType(MediaType.APPLICATION_JSON)
                         .content(credentials(" LIMITED@example.com ", PASSWORD)))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().string("Retry-After", "45"))
-                .andExpect(jsonPath("$.errorCode").value("LOGIN_RATE_LIMITED"));
+                .andExpect(jsonPath("$.httpCode").value(429))
+                .andExpect(jsonPath("$.errCode").value("LOGIN_RATE_LIMITED"))
+                .andExpect(jsonPath("$.errCodeMsg").value(AuthErrorCode.LOGIN_RATE_LIMITED.message()))
+                .andReturn();
+        String limitedTimestamp = body(limited).path("timestamp").asString();
+        assertThat(limitedTimestamp).endsWith("Z");
+        assertThat(Instant.parse(limitedTimestamp)).isBeforeOrEqualTo(Instant.now());
         mvc.perform(post(APP_LOGIN).contentType(MediaType.APPLICATION_JSON)
                         .content(credentials("unavailable@example.com", PASSWORD)))
                 .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.errorCode").value("LOGIN_LIMIT_UNAVAILABLE"));
+                .andExpect(jsonPath("$.errCode").value("LOGIN_LIMIT_UNAVAILABLE"));
     }
 
     @Test
@@ -395,10 +401,10 @@ class AuthAccountHttpTest {
         mvc.perform(post(APP_LOGIN).contentType(MediaType.APPLICATION_JSON)
                         .content(credentials("suspended@example.com", PASSWORD)))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errorCode").value("ACCOUNT_BLOCKED"));
+                .andExpect(jsonPath("$.errCode").value("ACCOUNT_BLOCKED"));
         mvc.perform(appRefresh(refreshToken))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errorCode").value("ACCOUNT_BLOCKED"));
+                .andExpect(jsonPath("$.errCode").value("ACCOUNT_BLOCKED"));
     }
 
 
@@ -445,14 +451,14 @@ class AuthAccountHttpTest {
         Cookie refreshCookie = login.getResponse().getCookie("careely-refresh");
 
         mvc.perform(post(WEB_REFRESH).cookie(refreshCookie, csrfCookie))
-                .andExpect(status().isForbidden()).andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.errCode").value("FORBIDDEN"));
         mvc.perform(post(WEB_REFRESH).cookie(refreshCookie, csrfCookie).header("X-XSRF-TOKEN", "different"))
                 .andExpect(status().isForbidden());
         mvc.perform(post(WEB_REFRESH).cookie(refreshCookie).header("X-XSRF-TOKEN", csrfToken))
                 .andExpect(status().isForbidden());
         mvc.perform(post(WEB_REFRESH).cookie(csrfCookie).header("X-XSRF-TOKEN", csrfToken))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.errorCode").value("INVALID_REFRESH_TOKEN"));
+                .andExpect(jsonPath("$.errCode").value("INVALID_REFRESH_TOKEN"));
 
         var response = mvc.perform(post(WEB_REFRESH).cookie(refreshCookie, csrfCookie)
                         .header("X-XSRF-TOKEN", csrfToken))
@@ -556,7 +562,7 @@ class AuthAccountHttpTest {
         )) {
             mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
                     .andExpect(status().isUnauthorized())
-                    .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+                    .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"));
         }
     }
 
@@ -581,7 +587,7 @@ class AuthAccountHttpTest {
 
         mvc.perform(get("/api/auth/me").header("Authorization", bearer))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"));
         mvc.perform(get(INTERNAL_ADMIN_ACCESS).header("Authorization", bearer)
                         .header("X-Internal-Token", INTERNAL_TOKEN))
                 .andExpect(status().isUnauthorized());
@@ -637,7 +643,7 @@ class AuthAccountHttpTest {
 
     private void expectInvalidRefresh(String token) throws Exception {
         mvc.perform(appRefresh(token)).andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.errorCode").value("INVALID_REFRESH_TOKEN"));
+                .andExpect(jsonPath("$.errCode").value("INVALID_REFRESH_TOKEN"));
     }
 
     @Test
@@ -649,7 +655,7 @@ class AuthAccountHttpTest {
             mvc.perform(post(APP_LOGIN).contentType(MediaType.APPLICATION_JSON)
                             .content(credentials(email, wrongPassword)))
                     .andExpect(status().isUnauthorized())
-                    .andExpect(jsonPath("$.errorCode").value("INVALID_CREDENTIALS"));
+                    .andExpect(jsonPath("$.errCode").value("INVALID_CREDENTIALS"));
         }
 
         verify(passwords, times(2)).matches(eq(wrongPassword), anyString());
@@ -671,7 +677,7 @@ class AuthAccountHttpTest {
         mvc.perform(post(APP_LOGIN).contentType(MediaType.APPLICATION_JSON)
                         .content(credentials(email, PASSWORD)))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.errorCode").value("INVALID_CREDENTIALS"));
+                .andExpect(jsonPath("$.errCode").value("INVALID_CREDENTIALS"));
 
         verify(accounts).findByIdForAuthenticationUpdate(userId);
         assertThat(accounts.findById(userId).orElseThrow().passwordHash()).isEqualTo(newHash);
@@ -691,7 +697,7 @@ class AuthAccountHttpTest {
         mvc.perform(post(APP_LOGIN).contentType(MediaType.APPLICATION_JSON)
                         .content(credentials(email, PASSWORD)))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errorCode").value("ACCOUNT_BLOCKED"));
+                .andExpect(jsonPath("$.errCode").value("ACCOUNT_BLOCKED"));
 
         verify(accounts).findByIdForAuthenticationUpdate(userId);
         assertThat(accounts.findById(userId).orElseThrow().canAuthenticate()).isFalse();
@@ -719,9 +725,15 @@ class AuthAccountHttpTest {
                         .content(registration(email, nickname)))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.resultCode").value("SUCCESS"))
+                .andExpect(jsonPath("$.httpCode").value(202))
                 .andExpect(jsonPath("$.data.memberProfileStatus").value("PENDING"))
                 .andReturn();
-        return body(response).path("data").path("accountId").asLong();
+        JsonNode envelope = body(response);
+        assertThat(envelope.path("errCode").isNull()).isTrue();
+        assertThat(envelope.path("errCodeMsg").isNull()).isTrue();
+        assertThat(envelope.path("timestamp").asString()).endsWith("Z");
+        assertThat(Instant.parse(envelope.path("timestamp").asString())).isBeforeOrEqualTo(Instant.now());
+        return envelope.path("data").path("accountId").asLong();
     }
 
     private JsonNode body(MvcResult response) throws Exception {

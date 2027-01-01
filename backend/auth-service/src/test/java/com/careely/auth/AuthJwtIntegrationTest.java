@@ -125,10 +125,10 @@ class AuthJwtIntegrationTest {
         mvc.perform(get(PRIVATE_PATH))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string("WWW-Authenticate", startsWith("Bearer")))
-                .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"));
         mvc.perform(get(JWKS_PATH).header("Authorization", "Bearer invalid"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"));
         String refresh = tokens.createRefreshToken(SUBJECT, AuthRole.USER, 0);
         mvc.perform(get(PRIVATE_PATH).header("Authorization", "Bearer " + refresh))
                 .andExpect(status().isUnauthorized());
