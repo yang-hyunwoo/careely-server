@@ -6,6 +6,7 @@ import com.careely.community.dto.response.QuestionPostResponse;
 import com.careely.community.dto.response.QuestionPostSummaryResponse;
 import com.careely.spring.dto.response.ApiResponse;
 import com.careely.community.service.QuestionPostService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -26,14 +27,11 @@ import java.util.List;
  * 질문 게시글의 공개 조회와 작성자 요청을 서비스로 전달한다.
  */
 @RestController
-@RequestMapping("/api/community/question-posts")
+@RequiredArgsConstructor
+@RequestMapping({"/api/community/question-posts", "/api/community/v1/question-posts"})
 public class QuestionPostController implements QuestionPostApi {
 
     private final QuestionPostService posts;
-
-    public QuestionPostController(QuestionPostService posts) {
-        this.posts = posts;
-    }
 
     @Override
     @PostMapping

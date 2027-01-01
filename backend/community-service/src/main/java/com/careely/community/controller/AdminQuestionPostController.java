@@ -3,6 +3,7 @@ package com.careely.community.controller;
 import com.careely.community.controller.docs.AdminQuestionPostApi;
 import com.careely.community.security.CurrentAdminAuthorization;
 import com.careely.community.service.QuestionPostService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -15,16 +16,12 @@ import org.springframework.web.bind.annotation.RestController;
  * 관리자의 숨김 요청을 서비스로 전달한다.
  */
 @RestController
-@RequestMapping("/api/admin/community/question-posts")
+@RequiredArgsConstructor
+@RequestMapping({"/api/admin/community/question-posts", "/api/community/v1/admin/question-posts"})
 public class AdminQuestionPostController implements AdminQuestionPostApi {
 
     private final QuestionPostService posts;
     private final CurrentAdminAuthorization administrators;
-
-    public AdminQuestionPostController(QuestionPostService posts, CurrentAdminAuthorization administrators) {
-        this.posts = posts;
-        this.administrators = administrators;
-    }
 
     @Override
     @PostMapping("/{id}/hide")
