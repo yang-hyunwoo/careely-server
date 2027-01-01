@@ -48,18 +48,20 @@ public class QuestionPostController implements QuestionPostApi {
 
     @Override
     @GetMapping
-    public ApiResponse<List<QuestionPostSummaryResponse>> listQuestionPosts(
+    public ResponseEntity<ApiResponse<List<QuestionPostSummaryResponse>>> listQuestionPosts(
         @RequestParam(required = false) String category,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "20") int size
     ) {
-        return ApiResponse.success("질문 게시글 목록을 조회했습니다.", posts.listQuestionPosts(category, page, size));
+        return ResponseEntity.ok(
+            ApiResponse.success("질문 게시글 목록을 조회했습니다.", posts.listQuestionPosts(category, page, size))
+        );
     }
 
     @Override
     @GetMapping("/{id}")
-    public ApiResponse<QuestionPostResponse> getQuestionPost(@PathVariable Long id) {
-        return ApiResponse.success("질문 게시글을 조회했습니다.", posts.getQuestionPost(id));
+    public ResponseEntity<ApiResponse<QuestionPostResponse>> getQuestionPost(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success("질문 게시글을 조회했습니다.", posts.getQuestionPost(id)));
     }
 
     @Override

@@ -23,7 +23,7 @@ public interface AdminTermsApi {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "인증 필요")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "현재 활성 관리자 계정 필요")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "관리자 권한 확인 불가")
-    ApiResponse<TermListResponse> listTerms(
+    ResponseEntity<ApiResponse<TermListResponse>> listTerms(
         @Parameter(hidden = true) Jwt jwt,
         @Parameter(description = "0부터 시작하는 페이지 번호. 기본값은 0입니다.", example = "0") int page,
         @Parameter(description = "페이지 크기. 기본값은 20이며 1에서 100까지 허용합니다.", example = "20") int size

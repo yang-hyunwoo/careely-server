@@ -8,6 +8,7 @@ import com.careely.auth.dto.response.JwkResponse;
 import com.careely.auth.dto.response.JwksResponse;
 import com.careely.auth.token.JwtKeyRing;
 import com.nimbusds.jose.jwk.RSAKey;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -25,11 +26,11 @@ public class JwksController implements JwksApi {
 
     @Override
     @GetMapping(AuthSecurityConfiguration.JWKS_PATH)
-    public JwksResponse getJwks() {
+    public ResponseEntity<JwksResponse> getJwks() {
         List<JwkResponse> keys = keyRing.publicKeys().stream()
                 .map(this::toResponse)
                 .toList();
-        return new JwksResponse(keys);
+        return ResponseEntity.ok(new JwksResponse(keys));
     }
 
     private JwkResponse toResponse(RSAKey rsaKey) {

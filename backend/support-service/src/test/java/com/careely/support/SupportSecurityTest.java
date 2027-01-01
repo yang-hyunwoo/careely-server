@@ -33,6 +33,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.client.RestClient;
 
+import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
@@ -188,6 +189,8 @@ class SupportSecurityTest {
     void documentsAdminRegistrationContract() throws Exception {
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/support/admin/terms'].get.responses['200'].content.*.schema['$ref']")
+                        .value(hasItem("#/components/schemas/ApiResponseTermListResponse")))
                 .andExpect(jsonPath("$.paths['/api/support/admin/terms'].post.responses['201']").exists())
                 .andExpect(jsonPath("$.paths['/api/support/admin/terms/{id}/publish'].post.responses['200']").exists())
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
