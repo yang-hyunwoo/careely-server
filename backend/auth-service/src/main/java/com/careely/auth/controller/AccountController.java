@@ -31,11 +31,12 @@ public class AccountController implements AccountApi {
 
     @Override
     @GetMapping("/api/auth/me")
-    public ApiResponse<CurrentAccountResponse> getCurrentAccount(
+    public ResponseEntity<ApiResponse<CurrentAccountResponse>> getCurrentAccount(
         @CurrentSecurityContext(expression = "authentication.token", errorOnInvalidType = true)
         AuthenticatedAccountJwt account
     ) {
-        return ApiResponse.success("계정 정보를 조회했습니다.", AccountResponseMapper.toCurrentAccountResponse(account));
+        return ResponseEntity.ok(
+                ApiResponse.success("계정 정보를 조회했습니다.", AccountResponseMapper.toCurrentAccountResponse(account)));
     }
 
     @Override

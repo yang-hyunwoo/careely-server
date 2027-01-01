@@ -95,6 +95,8 @@ class AuthJwtIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['" + JWKS_PATH + "'].get.responses['200']").exists())
                 .andExpect(jsonPath("$.components.schemas.JwksResponse.properties.keys").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/me'].get.responses['200'].content").exists())
+                .andExpect(jsonPath("$.components.schemas.CurrentAccountResponse.properties.accountId").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/register'].post.responses['202'].content").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/app/login'].post.responses['200'].content").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/web/login'].post.responses['200'].content").exists())

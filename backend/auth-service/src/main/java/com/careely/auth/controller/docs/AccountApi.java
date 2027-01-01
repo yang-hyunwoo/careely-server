@@ -25,7 +25,9 @@ public interface AccountApi {
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
                 description = "Access JWT 누락·만료 또는 현재 계정의 인증 상태와 불일치")
     })
-    ApiResponse<CurrentAccountResponse> getCurrentAccount(@Parameter(hidden = true) AuthenticatedAccountJwt account);
+    ResponseEntity<ApiResponse<CurrentAccountResponse>> getCurrentAccount(
+        @Parameter(hidden = true) AuthenticatedAccountJwt account
+    );
 
     @Operation(summary = "이메일 회원가입", description = "인증 계정과 약관 동의를 저장하고 Member 프로필 생성을 요청합니다.")
     @ApiResponses({
