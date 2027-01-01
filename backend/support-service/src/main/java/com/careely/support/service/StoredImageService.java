@@ -10,14 +10,11 @@ import com.careely.support.repository.FileDetailRepository;
 import com.careely.support.repository.FileGroupRepository;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 이미지 파일 검증, 객체 저장 및 메타데이터 저장을 조정한다. */
 @Service
@@ -25,12 +22,13 @@ public class StoredImageService {
 
     public static final int MAX_FILES = 5;
     private static final String IMAGE_KEY_PREFIX = "images/";
-    private static final Logger log = LoggerFactory.getLogger(StoredImageService.class);
 
     private final ImageUploadValidator validator;
     private final ImageObjectStorage storage;
     private final FileDetailRepository details;
     private final FileGroupRepository groups;
+    private final ImageCleanupService cleanup;
+    private final TransactionTemplate transactions;
     private final Duration privateUrlValidity;
 
     StoredImageService(
@@ -38,6 +36,8 @@ public class StoredImageService {
         ImageObjectStorage storage,
         FileDetailRepository details,
         FileGroupRepository groups,
+        ImageCleanupService cleanup,
+        TransactionTemplate transactions,
         @Value("${careely.support.images.private-url-ttl-minutes}") long privateUrlTtlMinutes
     ) {
         if (privateUrlTtlMinutes < 1 || privateUrlTtlMinutes > 10_080) {
@@ -47,6 +47,8 @@ public class StoredImageService {
         this.storage = storage;
         this.details = details;
         this.groups = groups;
+        this.cleanup = cleanup;
+        this.transactions = transactions;
         this.privateUrlValidity = Duration.ofMinutes(privateUrlTtlMinutes);
     }
 
@@ -60,17 +62,19 @@ public class StoredImageService {
         }
         var pending = group.files();
 
-        var attempted = new ArrayList<FileDetail>(pending.size());
+        var cleanupTasks = cleanup.reserveUploads(pending);
         try {
             for (int index = 0; index < pending.size(); index++) {
                 var image = pending.get(index);
-                attempted.add(image);
                 storage.put(image, files.get(index));
             }
-            groups.saveAndFlush(group);
+            transactions.executeWithoutResult(status -> {
+                groups.saveAndFlush(group);
+                cleanup.releaseSuccessfulUploads(cleanupTasks);
+            });
             return pending;
         } catch (RuntimeException failure) {
-            attempted.forEach(this::removeFailedUpload);
+            cleanup.cleanFailedUploads(cleanupTasks);
             if (failure instanceof ImageStorageException) {
                 throw new ApiException(CommonApiErrorCode.INTERNAL_ERROR);
             }
@@ -102,14 +106,6 @@ public class StoredImageService {
         }
         return details.findByIdAndGroupVisibilityAndObjectKeyStartingWith(id, visibility, IMAGE_KEY_PREFIX)
                 .orElseThrow(() -> new ApiException(CommonApiErrorCode.NOT_FOUND));
-    }
-
-    private void removeFailedUpload(FileDetail image) {
-        try {
-            storage.delete(image);
-        } catch (ImageStorageException failure) {
-            log.warn("실패한 이미지 업로드의 객체를 정리하지 못했습니다. objectKey={}", image.getObjectKey());
-        }
     }
 
     /** 조회 인가를 통과한 이미지 바이트와 검증된 미디어 타입이다. */

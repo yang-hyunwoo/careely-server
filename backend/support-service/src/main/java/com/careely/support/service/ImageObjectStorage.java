@@ -1,6 +1,7 @@
 package com.careely.support.service;
 
 import com.careely.support.domain.FileDetail;
+import com.careely.support.domain.enums.FileVisibility;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -14,7 +15,7 @@ public interface ImageObjectStorage {
 
     SignedImageUrl signPrivateRead(FileDetail image, Duration validity);
 
-    void delete(FileDetail image);
+    void delete(String objectKey, FileVisibility visibility);
 
     /** 임시 이미지 조회 URL과 서명 만료 시각이다. */
     record SignedImageUrl(URI url, Instant expiresAt) {

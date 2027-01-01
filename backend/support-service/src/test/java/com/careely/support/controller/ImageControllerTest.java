@@ -3,9 +3,11 @@ package com.careely.support.controller;
 import com.careely.spring.error.enums.CommonApiErrorCode;
 import com.careely.spring.exception.ApiException;
 import com.careely.support.domain.FileDetail;
+import com.careely.support.domain.enums.FileVisibility;
 import com.careely.support.exception.ImageStorageException;
 import com.careely.support.repository.FileDetailRepository;
 import com.careely.support.repository.FileGroupRepository;
+import com.careely.support.repository.ImageCleanupTaskRepository;
 import com.careely.support.security.CurrentAdminAuthorization;
 import com.careely.support.service.ImageObjectStorage;
 import com.jayway.jsonpath.JsonPath;
@@ -66,6 +68,9 @@ class ImageControllerTest {
 
     @Autowired
     private FileGroupRepository groups;
+
+    @Autowired
+    private ImageCleanupTaskRepository cleanupTasks;
 
     @MockitoBean
     private ImageObjectStorage storage;
@@ -129,6 +134,7 @@ class ImageControllerTest {
 
         List<Integer> groupIds = JsonPath.read(response, "$.data[*].groupId");
         assertThat(groupIds).hasSize(3).containsOnly(groupIds.getFirst());
+        assertThat(cleanupTasks.count()).isZero();
         int id = JsonPath.read(response, "$.data[0].id");
         mvc.perform(get(PUBLIC_PATH + "/{id}", id))
                 .andExpect(status().isOk())
@@ -169,7 +175,7 @@ class ImageControllerTest {
         assertThat(images.count()).isEqualTo(previousCount);
         assertThat(groups.count()).isEqualTo(previousGroupCount);
         assertThat(attempted.getAllValues()).hasSize(2);
-        attempted.getAllValues().forEach(image -> verify(storage).delete(image));
+        attempted.getAllValues().forEach(image -> verify(storage).delete(image.getObjectKey(), FileVisibility.PRIVATE));
     }
 
     private Jwt adminJwt() {

@@ -44,7 +44,7 @@ class R2ImageObjectStorage implements ImageObjectStorage {
 
     @Override
     public void put(FileDetail image, byte[] bytes) {
-        String bucket = bucketFor(image);
+        String bucket = bucketFor(image.visibility());
         execute(() -> client.putObject(request -> request.bucket(bucket)
                 .key(image.getObjectKey())
                 .contentType(image.getContentType())
@@ -53,7 +53,7 @@ class R2ImageObjectStorage implements ImageObjectStorage {
 
     @Override
     public byte[] read(FileDetail image) {
-        String bucket = bucketFor(image);
+        String bucket = bucketFor(image.visibility());
         try (var response = execute(() -> client.getObject(
                 request -> request.bucket(bucket).key(image.getObjectKey())))) {
             byte[] bytes = response.readNBytes(Math.toIntExact(image.getByteSize()) + 1);
@@ -71,7 +71,7 @@ class R2ImageObjectStorage implements ImageObjectStorage {
         if (image.visibility() != FileVisibility.PRIVATE) {
             throw new ImageStorageException();
         }
-        String bucket = bucketFor(image);
+        String bucket = bucketFor(image.visibility());
         var signed = execute(() -> presigner.presignGetObject(request -> request
                 .signatureDuration(validity)
                 .getObjectRequest(object -> object.bucket(bucket).key(image.getObjectKey()))));
@@ -79,16 +79,16 @@ class R2ImageObjectStorage implements ImageObjectStorage {
     }
 
     @Override
-    public void delete(FileDetail image) {
-        String bucket = bucketFor(image);
-        execute(() -> client.deleteObject(request -> request.bucket(bucket).key(image.getObjectKey())));
+    public void delete(String objectKey, FileVisibility visibility) {
+        String bucket = bucketFor(visibility);
+        execute(() -> client.deleteObject(request -> request.bucket(bucket).key(objectKey)));
     }
 
-    private String bucketFor(FileDetail image) {
+    private String bucketFor(FileVisibility visibility) {
         if (publicBucket.isBlank() || privateBucket.isBlank() || publicBucket.equals(privateBucket)) {
             throw new ImageStorageException();
         }
-        return image.visibility() == FileVisibility.PUBLIC ? publicBucket : privateBucket;
+        return visibility == FileVisibility.PUBLIC ? publicBucket : privateBucket;
     }
 
     private <T> T execute(Supplier<T> request) {

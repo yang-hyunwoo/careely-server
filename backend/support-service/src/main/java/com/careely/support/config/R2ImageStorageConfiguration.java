@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
@@ -15,6 +16,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /** Support 이미지 저장용 Cloudflare R2 S3 클라이언트를 구성한다. */
 @Configuration(proxyBeanMethods = false)
+@EnableScheduling
 class R2ImageStorageConfiguration {
 
     @Bean
