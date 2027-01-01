@@ -1,6 +1,7 @@
 package com.careely.member.messaging;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -12,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import com.careely.member.repository.MemberProfileCreationRepository;
 import com.careely.member.service.MemberProfileCreationService;
+import com.jayway.jsonpath.JsonPath;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.TopicPartition;
@@ -24,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -44,10 +47,13 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import static com.careely.common.kafka.event.KafkaTopics.MEMBER_PROFILE_CREATION_REQUESTED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.mockito.Mockito.reset;
@@ -123,8 +129,21 @@ class MemberProfileCreationIntegrationTest {
     void reportsPendingUntilTheProfileEventIsConsumed() throws Exception {
         long userId = 710;
         mockAccessToken("member-access", userId, "USER");
+        Instant requestedAt = Instant.now();
         mvc.perform(get(READINESS).header("Authorization", "Bearer member-access"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.data.ready").value(false));
+            .andExpect(status().isOk())
+            .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+            .andExpect(jsonPath("$.resultCode").value("SUCCESS"))
+            .andExpect(jsonPath("$.httpCode").value(200))
+            .andExpect(jsonPath("$.message").value("프로필 준비 상태를 조회했습니다."))
+            .andExpect(jsonPath("$.errCode").value(nullValue()))
+            .andExpect(jsonPath("$.errCodeMsg").value(nullValue()))
+            .andExpect(jsonPath("$.data.ready").value(false))
+            .andExpect(result -> {
+                String timestamp = JsonPath.read(result.getResponse().getContentAsString(), "$.timestamp");
+                assertThat(timestamp).endsWith("Z");
+                assertThat(Instant.parse(timestamp)).isBetween(requestedAt, Instant.now());
+            });
 
         send(711, userId, 1);
         await().atMost(15, TimeUnit.SECONDS).untilAsserted(() ->
@@ -137,7 +156,13 @@ class MemberProfileCreationIntegrationTest {
         mockAccessToken("admin-access", 720, "ADMIN");
         mvc.perform(get(READINESS).header("Authorization", "Bearer admin-access"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.ready").value(true));
-        mvc.perform(get(READINESS)).andExpect(status().isUnauthorized());
+        mvc.perform(get(READINESS))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.resultCode").value("ERROR"))
+            .andExpect(jsonPath("$.httpCode").value(401))
+            .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"))
+            .andExpect(jsonPath("$.errCodeMsg").value("로그인이 필요합니다."))
+            .andExpect(jsonPath("$.timestamp").value(endsWith("Z")));
     }
 
     private void mockAccessToken(String token, long userId, String role) {

@@ -3,9 +3,10 @@ package com.careely.member.controller;
 import com.careely.member.controller.docs.MemberProfileApi;
 import com.careely.member.dto.response.MemberProfileReadinessResponse;
 import com.careely.member.service.MemberProfileReadinessService;
-import com.careely.spring.dto.response.ApiResponse;
+import com.careely.spring.dto.response.Response;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,14 +25,15 @@ public class MemberProfileController implements MemberProfileApi {
 
     @Override
     @GetMapping("/profile-readiness")
-    public ResponseEntity<ApiResponse<MemberProfileReadinessResponse>> getProfileReadiness(
+    public ResponseEntity<Response<MemberProfileReadinessResponse>> getProfileReadiness(
         JwtAuthenticationToken authentication
     ) {
         var jwt = authentication.getToken();
         long userId = Long.parseLong(jwt.getSubject());
         boolean admin = "ADMIN".equals(jwt.getClaimAsString("role"));
         var response = new MemberProfileReadinessResponse(readiness.isProfileReady(userId, admin));
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-            .body(ApiResponse.success("프로필 준비 상태를 조회했습니다.", response));
+        var headers = new HttpHeaders();
+        headers.setCacheControl(CacheControl.noStore());
+        return Response.ok(headers, "프로필 준비 상태를 조회했습니다.", response);
     }
 }
