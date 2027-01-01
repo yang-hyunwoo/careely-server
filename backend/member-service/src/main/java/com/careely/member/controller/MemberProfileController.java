@@ -4,11 +4,13 @@ import com.careely.member.controller.docs.MemberProfileApi;
 import com.careely.member.dto.response.MemberProfileReadinessResponse;
 import com.careely.member.service.MemberProfileReadinessService;
 import com.careely.spring.dto.response.Response;
+import com.careely.spring.security.CurrentSubject;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,10 +28,9 @@ public class MemberProfileController implements MemberProfileApi {
     @Override
     @GetMapping("/profile-readiness")
     public ResponseEntity<Response<MemberProfileReadinessResponse>> getProfileReadiness(
-        JwtAuthenticationToken authentication
+        @CurrentSubject Long userId,
+        @AuthenticationPrincipal Jwt jwt
     ) {
-        var jwt = authentication.getToken();
-        long userId = Long.parseLong(jwt.getSubject());
         boolean admin = "ADMIN".equals(jwt.getClaimAsString("role"));
         var response = new MemberProfileReadinessResponse(readiness.isProfileReady(userId, admin));
         var headers = new HttpHeaders();

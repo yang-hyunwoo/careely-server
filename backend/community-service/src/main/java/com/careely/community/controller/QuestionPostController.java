@@ -5,10 +5,9 @@ import com.careely.community.dto.request.QuestionPostDraftRequest;
 import com.careely.community.dto.response.QuestionPostResponse;
 import com.careely.community.dto.response.QuestionPostSummaryResponse;
 import com.careely.spring.dto.response.Response;
+import com.careely.spring.security.CurrentSubject;
 import com.careely.community.service.QuestionPostService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -35,11 +34,11 @@ public class QuestionPostController implements QuestionPostApi {
     @Override
     @PostMapping
     public ResponseEntity<Response<QuestionPostResponse>> createQuestionPost(
-        @AuthenticationPrincipal Jwt jwt,
+        @CurrentSubject Long actorId,
         @RequestBody QuestionPostDraftRequest request
     ) {
         return Response.create(
-            "질문 게시글 초안을 생성했습니다.", posts.createQuestionPost(authorId(jwt), request)
+            "질문 게시글 초안을 생성했습니다.", posts.createQuestionPost(actorId, request)
         );
     }
 
@@ -63,10 +62,10 @@ public class QuestionPostController implements QuestionPostApi {
     @PutMapping("/{id}")
     public ResponseEntity<Void> updateQuestionPost(
         @PathVariable Long id,
-        @AuthenticationPrincipal Jwt jwt,
+        @CurrentSubject Long actorId,
         @RequestBody QuestionPostDraftRequest request
     ) {
-        posts.updateQuestionPost(id, authorId(jwt), request);
+        posts.updateQuestionPost(id, actorId, request);
         return Response.noContent();
     }
 
@@ -74,9 +73,9 @@ public class QuestionPostController implements QuestionPostApi {
     @PostMapping("/{id}/publish")
     public ResponseEntity<Void> publishQuestionPost(
         @PathVariable Long id,
-        @AuthenticationPrincipal Jwt jwt
+        @CurrentSubject Long actorId
     ) {
-        posts.publishQuestionPost(id, authorId(jwt));
+        posts.publishQuestionPost(id, actorId);
         return Response.noContent();
     }
 
@@ -84,13 +83,9 @@ public class QuestionPostController implements QuestionPostApi {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteQuestionPost(
         @PathVariable Long id,
-        @AuthenticationPrincipal Jwt jwt
+        @CurrentSubject Long actorId
     ) {
-        posts.deleteQuestionPost(id, authorId(jwt));
+        posts.deleteQuestionPost(id, actorId);
         return Response.noContent();
-    }
-
-    private Long authorId(Jwt jwt) {
-        return Long.valueOf(jwt.getSubject());
     }
 }

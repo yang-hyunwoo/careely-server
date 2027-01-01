@@ -15,7 +15,6 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.List;
 
@@ -31,7 +30,7 @@ public interface QuestionPostApi {
     @ApiResponse(responseCode = "401", description = "인증 필요")
     @ApiResponse(responseCode = "403", description = "권한 부족")
     ResponseEntity<Response<QuestionPostResponse>> createQuestionPost(
-        @Parameter(hidden = true) Jwt jwt,
+        @Parameter(hidden = true) Long actorId,
         @Valid QuestionPostDraftRequest request
     );
 
@@ -59,7 +58,7 @@ public interface QuestionPostApi {
     @ApiResponse(responseCode = "409", description = "현재 상태 또는 내용으로 처리할 수 없음")
     ResponseEntity<Void> updateQuestionPost(
         @Positive Long id,
-        @Parameter(hidden = true) Jwt jwt,
+        @Parameter(hidden = true) Long actorId,
         @Valid QuestionPostDraftRequest request
     );
 
@@ -70,7 +69,7 @@ public interface QuestionPostApi {
     @ApiResponse(responseCode = "403", description = "권한 부족")
     @ApiResponse(responseCode = "404", description = "게시글 없음")
     @ApiResponse(responseCode = "409", description = "현재 상태 또는 내용으로 처리할 수 없음")
-    ResponseEntity<Void> publishQuestionPost(@Positive Long id, @Parameter(hidden = true) Jwt jwt);
+    ResponseEntity<Void> publishQuestionPost(@Positive Long id, @Parameter(hidden = true) Long actorId);
 
     @Operation(summary = "작성자의 질문 게시글 삭제", security = @SecurityRequirement(name = "bearerAuth"))
     @ApiResponse(responseCode = "204", description = "처리 성공")
@@ -78,5 +77,5 @@ public interface QuestionPostApi {
     @ApiResponse(responseCode = "401", description = "인증 필요")
     @ApiResponse(responseCode = "403", description = "권한 부족")
     @ApiResponse(responseCode = "404", description = "게시글 없음")
-    ResponseEntity<Void> deleteQuestionPost(@Positive Long id, @Parameter(hidden = true) Jwt jwt);
+    ResponseEntity<Void> deleteQuestionPost(@Positive Long id, @Parameter(hidden = true) Long actorId);
 }

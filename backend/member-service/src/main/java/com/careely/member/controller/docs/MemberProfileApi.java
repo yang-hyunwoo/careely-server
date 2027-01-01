@@ -8,7 +8,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 /**
  * 본인 회원 프로필의 준비 상태를 조회하는 API 계약이다.
@@ -23,6 +23,7 @@ public interface MemberProfileApi {
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Access JWT 인증 실패")
     })
     ResponseEntity<Response<MemberProfileReadinessResponse>> getProfileReadiness(
-        @Parameter(hidden = true) JwtAuthenticationToken authentication
+        @Parameter(hidden = true) Long userId,
+        @Parameter(hidden = true) Jwt jwt
     );
 }
