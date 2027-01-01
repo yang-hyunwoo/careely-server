@@ -4,12 +4,17 @@ import com.careely.auth.controller.docs.AccountApi;
 import com.careely.auth.dto.request.RegisterRequest;
 import com.careely.auth.dto.response.CurrentAccountResponse;
 import com.careely.auth.dto.response.RegisterResponse;
+import com.careely.auth.dto.response.RegistrationConsentResponse;
 import com.careely.auth.dto.response.mapper.AccountResponseMapper;
 import com.careely.auth.service.AuthAccountService;
+import com.careely.auth.service.RegistrationConsentService;
 import com.careely.auth.token.AuthenticatedAccountJwt;
 import com.careely.spring.dto.response.Response;
 import jakarta.validation.Valid;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.CurrentSecurityContext;
@@ -28,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AccountController implements AccountApi {
 
     private final AuthAccountService accounts;
+    private final RegistrationConsentService registrationConsents;
 
     @Override
     @GetMapping("/me")
@@ -36,6 +42,18 @@ public class AccountController implements AccountApi {
         AuthenticatedAccountJwt account
     ) {
         return Response.ok("계정 정보를 조회했습니다.", AccountResponseMapper.toCurrentAccountResponse(account));
+    }
+
+    @Override
+    @GetMapping("/registration-consents")
+    public ResponseEntity<Response<List<RegistrationConsentResponse>>> getRegistrationConsents() {
+        var documents = registrationConsents.getRegistrationDocuments().stream()
+                .map(document -> new RegistrationConsentResponse(
+                        document.type(), document.version(), document.body(), document.bodyHtml()))
+                .toList();
+        var headers = new HttpHeaders();
+        headers.setCacheControl(CacheControl.noStore());
+        return Response.ok(headers, "가입 필수 동의를 조회했습니다.", documents);
     }
 
     @Override

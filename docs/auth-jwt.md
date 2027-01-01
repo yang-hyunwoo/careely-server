@@ -26,13 +26,19 @@ AUTH 로그인은 `ACTIVE` 계정만 허용한다. 이메일·비밀번호가 �
 
 앱·웹 비밀번호 로그인은 계정 조회 전에 정규화한 이메일별 시도를 Redis Lua로 원자적으로 집계한다. 기본값은 5분 동안 10회 허용, 11번째부터 5분 차단이며 성공한 로그인도 시도 횟수에 포함한다. 한도 초과는 `429 LOGIN_RATE_LIMITED`와 `Retry-After` 초 단위 헤더를 반환한다. Redis를 사용할 수 없으면 로그인은 `503 LOGIN_LIMIT_UNAVAILABLE`로 중단한다. Redis 키에는 이메일 원문 대신 SHA-256 지문을 사용한다. `AUTH_LOGIN_LIMIT_MAX_ATTEMPTS`, `AUTH_LOGIN_LIMIT_WINDOW`, `AUTH_LOGIN_LIMIT_COOLDOWN`, `AUTH_LOGIN_LIMIT_KEY_PREFIX`로 정책을 조정한다. 운영에서는 `AUTH_REDIS_HOST`, `AUTH_REDIS_PORT`, 필요 시 `AUTH_REDIS_PASSWORD`를 설정하며 TLS 사용 여부는 `AUTH_REDIS_SSL_ENABLED`로 지정한다.
 
-회원가입은 필수 `AGE_14_CONFIRMATION`, `TERMS`, `PRIVACY` 동의와 선택 `MARKETING` 동의를 Auth DB에 기록한다. 같은 트랜잭션에서 `MemberProfileCreationRequested` outbox 이벤트를 저장한다. 응답 `202`의 `memberProfileStatus=PENDING`은 응답 시점에 Auth 계정만 생성됐음을 뜻한다. AUTH는 미발행 이벤트를 Kafka `member-profile-creation-requested` 토픽으로 전송하고 broker 확인 후 발행 완료로 표시한다. 이벤트 JSON의 `event_id`와 `userId`는 BIGINT 정수, `schema_version`은 1, `occurred_at`은 UTC 시각 문자열이다. Kafka 파티션 키는 `userId`의 10진수 문자열이다. Member는 이벤트의 `userId`로 프로필을 생성하며 중복 전송은 단일 프로필로 처리한다. Kafka 전송에 실패한 이벤트는 미발행 상태로 유지하고 30초 후 다시 시도한다. 같은 배치의 나머지 이벤트는 계속 발행한다. 운영 토픽은 배포 전에 생성해야 한다.
+회원가입은 필수 `AGE_14_CONFIRMATION`, `TERMS`, `PRIVACY`, `PRIVACY_COLLECTION_CONSENT` 동의와 선택 `MARKETING` 동의를 Auth DB에 기록한다. 같은 트랜잭션에서 `MemberProfileCreationRequested` outbox 이벤트를 저장한다. 응답 `202`의 `memberProfileStatus=PENDING`은 응답 시점에 Auth 계정만 생성됐음을 뜻한다. AUTH는 미발행 이벤트를 Kafka `member-profile-creation-requested` 토픽으로 전송하고 broker 확인 후 발행 완료로 표시한다. 이벤트 JSON의 `event_id`와 `userId`는 BIGINT 정수, `schema_version`은 1, `occurred_at`은 UTC 시각 문자열이다. Kafka 파티션 키는 `userId`의 10진수 문자열이다. Member는 이벤트의 `userId`로 프로필을 생성하며 중복 전송은 단일 프로필로 처리한다. Kafka 전송에 실패한 이벤트는 미발행 상태로 유지하고 30초 후 다시 시도한다. 같은 배치의 나머지 이벤트는 계속 발행한다. 운영 토픽은 배포 전에 생성해야 한다.
 
 Refresh 토큰은 1회만 사용한다. 기존 토큰 소비와 새 세션 저장은 한 트랜잭션에서 처리한다. 로그인은 비밀번호 검증이 성공한 뒤에만 계정 행을 잠그고 비밀번호 해시와 상태를 다시 확인한다. 같은 계정의 세션 발급과 재발급은 이 행 잠금으로 직렬화한다. 이미 사용한 현재 버전의 유효한 Refresh 토큰이 다시 들어오면 해당 계정의 남은 Refresh 세션을 폐기하고 `auth_version`을 증가시킨 뒤 `401 INVALID_REFRESH_TOKEN`을 반환한다. 동시에 같은 토큰으로 요청해도 한 건만 교체에 성공하며 뒤 요청은 재사용으로 처리된다. 클라이언트는 재발급을 한 번씩 요청해야 한다. Auth의 Access 검증은 이전 버전을 거부하며 재로그인이 필요하다. 다른 서비스의 Access 검증에 계정 상태·버전 확인을 연동하는 작업은 별도다.
 
 이메일은 양끝 공백을 제거하고 소문자로 정규화한다. 동일한 정규화 이메일이 있으면 `409 DUPLICATE_EMAIL`을 반환한다.
 
-필수 동의 문서 버전은 `AUTH_AGE_CONFIRMATION_VERSION`, `AUTH_TERMS_VERSION`, `AUTH_PRIVACY_VERSION`으로 설정한다. 하나라도 비어 있으면 가입 API는 503을 반환하고 계정을 만들지 않는다. 클라이언트가 보낸 필수 동의 버전은 설정값과 일치해야 한다.
+`GET /api/auth/v1/registration-consents`는 가입 화면에 사용할 필수 동의 본문과 버전을 반환한다. 게시 약관의 `bodyHtml`은 해당 버전의 링크와 표 구조를 유지한다. 연령 확인은 `AUTH_AGE_CONFIRMATION_VERSION`을 사용한다. 이용약관, 개인정보처리방침, 개인정보 수집·이용 동의는 `SUPPORT_SERVICE_URL`의 공개 약관 조회 API에서 현재 게시본을 가져온다. 필수 문서를 조회할 수 없으면 503을 반환한다. 가입 시 제출한 필수 동의 버전이 현재 버전과 다르면 `409 CONSENT_VERSION_CHANGED`를 반환하고, 클라이언트는 새 문서를 표시하고 다시 동의를 받는다.
+
+가입 약관 변경 배포 순서
+
+1. Support를 배포하고 이용약관, 개인정보처리방침, 개인정보 수집·이용 동의가 모두 게시되어 있는지 조회 API로 확인한다.
+2. Auth의 가입 약관 조회와 버전 검증을 배포한다. 필수 게시본을 읽을 수 없으면 가입 요청은 503을 반환한다.
+3. 새 계약을 사용하는 웹을 적용하고 Android 업데이트를 배포한다. 이전 앱에서 신규 가입을 하려면 최신 버전으로 업데이트해야 한다. 기존 회원의 로그인과 동의 기록은 유지한다.
 
 | 경로 | 인증/토큰 전달 |
 |---|---|

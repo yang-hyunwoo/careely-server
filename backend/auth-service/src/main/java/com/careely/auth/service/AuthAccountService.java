@@ -7,19 +7,14 @@ import java.security.SecureRandom;
 import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.EnumSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.regex.Pattern;
 
-import com.careely.auth.config.ConsentPolicy;
 import com.careely.auth.domain.AuthAccount;
-import com.careely.auth.domain.ConsentAgreement;
 import com.careely.auth.domain.MemberProfileCreationRequested;
 import com.careely.auth.domain.UserConsent;
-import com.careely.auth.domain.enums.ConsentType;
 import com.careely.auth.repository.AuthAccountRepository;
 import com.careely.auth.repository.AuthAccountRepository.LoginCredentials;
 import com.careely.auth.repository.MemberProfileOutboxRepository;
@@ -29,7 +24,9 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 인증 계정 가입과 비밀번호 로그인을 처리한다.
@@ -38,17 +35,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthAccountService {
 
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
-    private static final Set<ConsentType> REQUIRED_CONSENTS = EnumSet.of(
-            ConsentType.AGE_14_CONFIRMATION, ConsentType.TERMS, ConsentType.PRIVACY);
 
     private final AuthAccountRepository accounts;
     private final UserConsentRepository consents;
     private final MemberProfileOutboxRepository outbox;
     private final SessionTokenIssuer tokenIssuer;
     private final PasswordEncoder passwords;
-    private final ConsentPolicy consentPolicy;
+    private final RegistrationConsentService registrationConsents;
     private final LoginAttemptLimiter loginAttempts;
     private final Clock clock;
+    private final TransactionTemplate registrationTransaction;
     private final String dummyPasswordHash;
 
     public AuthAccountService(
@@ -57,34 +53,35 @@ public class AuthAccountService {
             MemberProfileOutboxRepository outbox,
             SessionTokenIssuer tokenIssuer,
             PasswordEncoder passwords,
-            ConsentPolicy consentPolicy,
+            RegistrationConsentService registrationConsents,
             LoginAttemptLimiter loginAttempts,
-            Clock clock
+            Clock clock,
+            PlatformTransactionManager transactions
     ) {
         this.accounts = accounts;
         this.consents = consents;
         this.outbox = outbox;
         this.tokenIssuer = tokenIssuer;
         this.passwords = passwords;
-        this.consentPolicy = consentPolicy;
+        this.registrationConsents = registrationConsents;
         this.loginAttempts = loginAttempts;
         this.clock = clock;
+        this.registrationTransaction = new TransactionTemplate(transactions);
         byte[] dummyPassword = new byte[32];
         new SecureRandom().nextBytes(dummyPassword);
         this.dummyPasswordHash = passwords.encode(HexFormat.of().formatHex(dummyPassword));
     }
 
-    @Transactional
     public long registerAccount(RegistrationCommand command) {
-        if (!consentPolicy.isConfigured()) {
-            throw new ApiException(AuthErrorCode.CONSENT_POLICY_UNAVAILABLE);
-        }
         String email = normalizeEmail(command.email());
         if (!command.password().equals(command.passwordConfirmation())) {
             throw new ApiException(AuthErrorCode.INVALID_REGISTRATION);
         }
-        validateConsents(command.consents());
+        registrationConsents.validateAgreements(command.consents());
+        return registrationTransaction.execute(status -> persistRegistration(command, email));
+    }
 
+    private long persistRegistration(RegistrationCommand command, String email) {
         if (accounts.existsByEmail(email)) {
             throw new ApiException(AuthErrorCode.DUPLICATE_EMAIL);
         }
@@ -147,19 +144,6 @@ public class AuthAccountService {
             return HexFormat.of().formatHex(hash);
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is unavailable", exception);
-        }
-    }
-
-    private void validateConsents(List<ConsentAgreement> agreements) {
-        Set<ConsentType> submittedTypes = EnumSet.noneOf(ConsentType.class);
-        for (ConsentAgreement agreement : agreements) {
-            if (!submittedTypes.add(agreement.type()) || !consentPolicy.matches(agreement)
-                    || (REQUIRED_CONSENTS.contains(agreement.type()) && !agreement.agreed())) {
-                throw new ApiException(AuthErrorCode.INVALID_REGISTRATION);
-            }
-        }
-        if (!submittedTypes.containsAll(REQUIRED_CONSENTS)) {
-            throw new ApiException(AuthErrorCode.INVALID_REGISTRATION);
         }
     }
 

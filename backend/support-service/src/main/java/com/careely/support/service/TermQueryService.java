@@ -39,4 +39,10 @@ public class TermQueryService {
     public TermVersion getTerm(Long id) {
         return versions.findById(id).orElseThrow(() -> new ApiException(CommonApiErrorCode.NOT_FOUND));
     }
+
+    @Transactional(readOnly = true)
+    public TermVersion getPublishedTerm(TermDocumentType documentType) {
+        return versions.findByDocumentTypeAndStatus(documentType, TermStatus.PUBLISHED)
+                .orElseThrow(() -> new ApiException(CommonApiErrorCode.NOT_FOUND));
+    }
 }

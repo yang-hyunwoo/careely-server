@@ -102,6 +102,8 @@ class AuthJwtIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/auth/v1/.well-known/jwks.json']").doesNotExist())
                 .andExpect(jsonPath("$.components.schemas.CurrentAccountResponse.properties.accountId").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/v1/register'].post.responses['202'].content").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/v1/registration-consents'].get.responses['200'].content")
+                        .exists())
                 .andExpect(jsonPath("$.paths['/api/auth/v1/app/login'].post.responses['200'].content").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/v1/web/login'].post.responses['200'].content").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/v1/csrf'].get.responses['200'].content").exists())

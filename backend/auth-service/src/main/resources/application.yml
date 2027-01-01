@@ -9,6 +9,9 @@ spring:
     url: ${AUTH_DB_URL}
     username: ${AUTH_DB_USERNAME}
     password: ${AUTH_DB_PASSWORD:}
+  flyway:
+    placeholders:
+      userConsentTypeConstraint: user_consents_consent_type_check
   jpa:
     open-in-view: false
     hibernate:
@@ -48,8 +51,7 @@ careely:
     openapi-enabled: ${AUTH_OPENAPI_ENABLED:false}
     consent:
       age-confirmation-version: ${AUTH_AGE_CONFIRMATION_VERSION:}
-      terms-version: ${AUTH_TERMS_VERSION:}
-      privacy-version: ${AUTH_PRIVACY_VERSION:}
+      support-url: ${SUPPORT_SERVICE_URL:http://localhost:8087}
     login-limit:
       key-prefix: ${AUTH_LOGIN_LIMIT_KEY_PREFIX:careely:auth:login:v1:}
       max-attempts: ${AUTH_LOGIN_LIMIT_MAX_ATTEMPTS:10}
