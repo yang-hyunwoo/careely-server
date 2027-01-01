@@ -9,11 +9,11 @@ spring:
             - id: auth
               uri: ${AUTH_SERVICE_URL:http://localhost:8081}
               predicates:
-                - Path=/api/auth/**
+                - Path=/api/auth/v1/**,/api/auth/.well-known/jwks.json
             - id: member
               uri: ${MEMBER_SERVICE_URL:http://localhost:8082}
               predicates:
-                - Path=/api/members/**
+                - Path=/api/members/v1/**
             - id: resume
               uri: ${RESUME_SERVICE_URL:http://localhost:8083}
               predicates:
@@ -29,11 +29,11 @@ spring:
             - id: community
               uri: ${COMMUNITY_SERVICE_URL:http://localhost:8086}
               predicates:
-                - Path=/api/notices/**,/api/community/**,/api/admin/**
+                - Path=/api/notices/**,/api/community/v1/**,/api/admin/**
             - id: support
               uri: ${SUPPORT_SERVICE_URL:http://localhost:8087}
               predicates:
-                - Path=/api/support/**
+                - Path=/api/support/v1/**
 server:
   port: ${SERVER_PORT:8080}
 management:
