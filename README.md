@@ -22,6 +22,14 @@ Gateway는 서비스별 API 경로를 라우팅합니다. 각 서비스에는 �
 
 **Auth**
 
+Auth, Member, Support, 커뮤니티의 로컬 SQL을 확인할 때는 Gradle `bootRun`에 `-Pp6spy`를 추가하고 JDBC URL을 `jdbc:p6spy:postgresql:`로 시작하도록 지정합니다. 아래는 Support 실행 예시입니다. 기존 로컬 DB 사용자와 비밀번호는 환경 설정에서 읽습니다.
+
+```powershell
+.\gradlew.bat :support-service:bootRun -Pp6spy '--args=--spring.datasource.url=jdbc:p6spy:postgresql://127.0.0.1:5438/careely_support --spring.datasource.driver-class-name=com.p6spy.engine.spy.P6SpyDriver'
+```
+
+SQL 로그는 실행 시간과 바인딩 전 쿼리를 표시합니다. P6Spy 설정과 드라이버는 이 개발 실행 방식에서만 추가됩니다.
+
 Auth 회원가입·로그인을 실행하려면 PostgreSQL, Redis, Kafka를 준비합니다. 저장소 루트에서 `.env.example`을 `.env`로 복사하고 PostgreSQL 비밀번호 자리표시자를 로컬 값으로 바꿉니다. 예제는 `127.0.0.1:5438/careely_auth`에 사용자 `careely`로 연결하도록 구성되어 있습니다. Auth 시작 시 Flyway가 테이블을 생성합니다.
 
 Auth는 작업 디렉터리의 `.env`를 Java Properties 형식으로 읽습니다. 각 줄을 `KEY=value`로 작성합니다. 실제 프로세스 환경변수가 같은 이름의 `.env` 값보다 우선합니다. `.env`는 Git 추적에서 제외됩니다.

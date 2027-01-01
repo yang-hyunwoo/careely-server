@@ -42,3 +42,16 @@ subprojects {
         }
     }
 }
+
+def databaseServices = [':auth-service', ':member-service', ':support-service', ':community-service']
+
+configure(databaseServices.collect { project(it) }) {
+    if (providers.gradleProperty('p6spy').isPresent()) {
+        dependencies {
+            developmentOnly 'p6spy:p6spy:3.9.1'
+        }
+        tasks.named('bootRun') {
+            classpath += files(rootProject.file('gradle/p6spy'))
+        }
+    }
+}
