@@ -21,6 +21,7 @@ class SupportConsentClientTest {
 
     private final AtomicBoolean collectionPublished = new AtomicBoolean(true);
     private HttpServer server;
+    private volatile String documentHtml = "<p>동의 &amp; 확인</p>";
     private SupportConsentClient client;
 
     @BeforeEach
@@ -41,9 +42,25 @@ class SupportConsentClientTest {
     @Test
     void mapsEveryPublishedDocumentToItsConsentType() {
         assertThat(client.getPublishedDocuments()).containsExactly(
-                new Document(ConsentType.TERMS, "v2.0", "동의 & 확인"),
-                new Document(ConsentType.PRIVACY, "v1.0", "동의 & 확인"),
-                new Document(ConsentType.PRIVACY_COLLECTION_CONSENT, "v3.0", "동의 & 확인"));
+                new Document(ConsentType.TERMS, "v2.0", "동의 & 확인", "<p>동의 &amp; 확인</p>"),
+                new Document(ConsentType.PRIVACY, "v1.0", "동의 & 확인", "<p>동의 &amp; 확인</p>"),
+                new Document(ConsentType.PRIVACY_COLLECTION_CONSENT, "v3.0", "동의 & 확인", "<p>동의 &amp; 확인</p>"));
+    }
+
+    @Test
+    void retainsLinksAndTableStructureWithoutActiveHtml() {
+        documentHtml = """
+                <table><caption>수집 항목</caption><thead><tr><th scope=col>항목</th></tr></thead>
+                <tbody><tr><td colspan=2>이메일</td></tr></tbody></table>
+                <p><a href=https://example.com/policy>정책</a>
+                <a href=javascript:alert(1)>위험 URL</a><script>alert(1)</script></p>
+                """;
+
+        String bodyHtml = client.getPublishedDocuments().getFirst().bodyHtml();
+
+        assertThat(bodyHtml).contains("<caption>수집 항목</caption>", "<thead>", "<tbody>",
+                "<th scope=\"col\">", "<td colspan=\"2\">", "href=\"https://example.com/policy\"")
+                .doesNotContain("javascript:", "<script", "alert(1)");
     }
 
     @Test
@@ -62,8 +79,8 @@ class SupportConsentClientTest {
                 }
                 byte[] body = """
                         {"resultCode":"SUCCESS","data":{"documentType":"%s","version":"%s",
-                         "bodyHtml":"<p>동의 &amp; 확인</p>"}}
-                        """.formatted(type, version).getBytes(StandardCharsets.UTF_8);
+                         "bodyHtml":"%s"}}
+                        """.formatted(type, version, documentHtml.replace("\n", "")).getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(200, body.length);
                 exchange.getResponseBody().write(body);

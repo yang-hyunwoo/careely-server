@@ -11,6 +11,8 @@ public record RegistrationConsentResponse(
     @Schema(description = "현재 버전", example = "v2.0")
     String version,
     @Schema(description = "가입 화면에서 표시하는 일반 텍스트 본문")
-    String body
+    String body,
+    @Schema(description = "정제된 게시 약관 HTML 본문. 연령 확인은 null")
+    String bodyHtml
 ) {
 }

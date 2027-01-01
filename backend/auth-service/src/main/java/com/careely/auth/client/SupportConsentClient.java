@@ -5,9 +5,11 @@ import com.careely.auth.domain.enums.ConsentType;
 import com.careely.auth.service.AuthErrorCode;
 import com.careely.auth.service.PublishedConsentDocuments;
 import com.careely.spring.exception.ApiException;
+import com.careely.spring.html.HtmlSanitizer;
 import com.careely.spring.trace.RequestIdPropagationInterceptor;
 import java.util.List;
 import org.jsoup.Jsoup;
+import org.jsoup.safety.Safelist;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -16,6 +18,18 @@ import org.springframework.web.client.RestClientException;
 /** Support 공개 약관 응답을 가입 동의 문서로 변환한다. */
 @Component
 public class SupportConsentClient implements PublishedConsentDocuments {
+
+    private static final Safelist TERM_HTML = Safelist.none()
+            .addTags("p", "br", "div", "span", "h1", "h2", "h3", "h4", "h5", "h6",
+                    "strong", "b", "em", "i", "u", "s", "strike", "mark", "sub", "sup",
+                    "ul", "ol", "li", "blockquote", "pre", "code", "hr",
+                    "table", "caption", "thead", "tbody", "tfoot", "tr", "th", "td", "a")
+            .addAttributes("a", "href", "title")
+            .addAttributes("ol", "start")
+            .addAttributes("th", "colspan", "rowspan", "scope")
+            .addAttributes("td", "colspan", "rowspan")
+            .addProtocols("a", "href", "http", "https", "mailto")
+            .addEnforcedAttribute("a", "rel", "noopener noreferrer");
 
     private final RestClient support;
 
@@ -53,7 +67,8 @@ public class SupportConsentClient implements PublishedConsentDocuments {
                 || term.bodyHtml() == null) {
             throw new ApiException(AuthErrorCode.CONSENT_POLICY_UNAVAILABLE);
         }
-        var body = Jsoup.parseBodyFragment(term.bodyHtml()).body();
+        String bodyHtml = HtmlSanitizer.sanitize(term.bodyHtml(), TERM_HTML);
+        var body = Jsoup.parseBodyFragment(bodyHtml).body();
         for (var block : body.select("p, li, h1, h2, h3, h4, blockquote, tr")) {
             block.appendText("\n");
         }
@@ -61,7 +76,7 @@ public class SupportConsentClient implements PublishedConsentDocuments {
         if (text.isBlank()) {
             throw new ApiException(AuthErrorCode.CONSENT_POLICY_UNAVAILABLE);
         }
-        return new Document(type, term.version(), text);
+        return new Document(type, term.version(), text, bodyHtml);
     }
 
     private record PublishedResponse(PublishedTerm data) {

@@ -48,7 +48,8 @@ public class AccountController implements AccountApi {
     @GetMapping("/registration-consents")
     public ResponseEntity<Response<List<RegistrationConsentResponse>>> getRegistrationConsents() {
         var documents = registrationConsents.getRegistrationDocuments().stream()
-                .map(document -> new RegistrationConsentResponse(document.type(), document.version(), document.body()))
+                .map(document -> new RegistrationConsentResponse(
+                        document.type(), document.version(), document.body(), document.bodyHtml()))
                 .toList();
         var headers = new HttpHeaders();
         headers.setCacheControl(CacheControl.noStore());

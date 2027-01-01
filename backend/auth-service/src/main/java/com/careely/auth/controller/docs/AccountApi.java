@@ -34,7 +34,7 @@ public interface AccountApi {
     @Operation(summary = "가입 필수 동의 조회")
     @ApiResponses({
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", useReturnTypeSchema = true,
-                description = "가입 필수 동의의 현재 버전과 일반 텍스트 본문"),
+                description = "가입 필수 동의의 현재 버전과 정제된 HTML 본문"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
                 description = "가입 필수 동의를 제공할 수 없음")
     })

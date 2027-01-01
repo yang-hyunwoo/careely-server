@@ -136,9 +136,9 @@ class AuthAccountHttpTest {
     @BeforeEach
     void configurePublishedDocuments() {
         when(publishedDocuments.getPublishedDocuments()).thenReturn(List.of(
-                new Document(ConsentType.TERMS, "v1", "이용약관"),
-                new Document(ConsentType.PRIVACY, "v1", "개인정보처리방침"),
-                new Document(ConsentType.PRIVACY_COLLECTION_CONSENT, "v1", "개인정보 수집·이용 동의")));
+                new Document(ConsentType.TERMS, "v1", "이용약관", "<p>이용약관</p>"),
+                new Document(ConsentType.PRIVACY, "v1", "개인정보처리방침", "<p>개인정보처리방침</p>"),
+                new Document(ConsentType.PRIVACY_COLLECTION_CONSENT, "v1", "개인정보 수집·이용 동의", "<p>개인정보 수집·이용 동의</p>")));
     }
 
     @DynamicPropertySource
@@ -229,9 +229,9 @@ class AuthAccountHttpTest {
                 .andExpect(jsonPath("$.data[3].version").value("v1"));
 
         when(publishedDocuments.getPublishedDocuments()).thenReturn(List.of(
-                new Document(ConsentType.TERMS, "v1", "이용약관"),
-                new Document(ConsentType.PRIVACY, "v1", "개인정보처리방침"),
-                new Document(ConsentType.PRIVACY_COLLECTION_CONSENT, "v2", "변경된 개인정보 수집·이용 동의")));
+                new Document(ConsentType.TERMS, "v1", "이용약관", "<p>이용약관</p>"),
+                new Document(ConsentType.PRIVACY, "v1", "개인정보처리방침", "<p>개인정보처리방침</p>"),
+                new Document(ConsentType.PRIVACY_COLLECTION_CONSENT, "v2", "변경된 개인정보 수집·이용 동의", "<p>변경된 개인정보 수집·이용 동의</p>")));
         String email = "updated-consent@example.com";
         mvc.perform(post("/api/auth/v1/register").contentType(MediaType.APPLICATION_JSON)
                         .content(registration(email)))
@@ -242,7 +242,8 @@ class AuthAccountHttpTest {
         mvc.perform(get("/api/auth/v1/registration-consents"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[3].version").value("v2"))
-                .andExpect(jsonPath("$.data[3].body").value("변경된 개인정보 수집·이용 동의"));
+                .andExpect(jsonPath("$.data[3].body").value("변경된 개인정보 수집·이용 동의"))
+                .andExpect(jsonPath("$.data[3].bodyHtml").value("<p>변경된 개인정보 수집·이용 동의</p>"));
 
         var accepted = mvc.perform(post("/api/auth/v1/register").contentType(MediaType.APPLICATION_JSON)
                         .content(registration(email).replace(

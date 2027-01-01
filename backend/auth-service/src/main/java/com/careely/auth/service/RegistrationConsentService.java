@@ -29,7 +29,7 @@ public class RegistrationConsentService {
             throw new ApiException(AuthErrorCode.CONSENT_POLICY_UNAVAILABLE);
         }
         var documents = new ArrayList<>(published.getPublishedDocuments());
-        documents.addFirst(new Document(ConsentType.AGE_14_CONFIRMATION, ageVersion, "만 14세 이상입니다."));
+        documents.addFirst(new Document(ConsentType.AGE_14_CONFIRMATION, ageVersion, "만 14세 이상입니다.", null));
         return List.copyOf(documents);
     }
 
