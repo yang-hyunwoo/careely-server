@@ -102,13 +102,9 @@ class MemberProfileCreationIntegrationTest {
     }
 
     @Test
-    void createsActiveProfilesFromNewAndLegacyAuthEvents() throws Exception {
-        // Auth 발행 검증에서 Kafka가 실제로 수신한 레코드다.
-        sendRecord("101", """
-            {"occurred_at":"2027-01-01T00:00:00Z","schema_version":1,"event_id":201,"userId":101}
-            """);
+    void createsActiveProfileFromV1AuthEvent() throws Exception {
         sendRecord("102", """
-            {"occurred_at":"2027-01-01T00:00:00Z","schema_version":2,"nickname":"테스트사용자","event_id":202,"userId":102}
+            {"occurred_at":"2027-01-01T00:00:00Z","schema_version":1,"nickname":"테스트사용자","event_id":202,"userId":102}
             """);
 
         await().atMost(15, TimeUnit.SECONDS).untilAsserted(() -> {
@@ -118,10 +114,6 @@ class MemberProfileCreationIntegrationTest {
                 .containsEntry("nickname", "테스트사용자")
                 .containsEntry("profile_image_id", 42L);
             assertThat(profileStatus(102L)).isEqualTo("ACTIVE");
-            assertThat(profileStatus(101L)).isEqualTo("ACTIVE");
-            assertThat(jdbc.queryForMap("SELECT nickname FROM member_profiles WHERE user_id = ?", 101L))
-                .containsEntry("nickname", null);
-            assertThat(eventCount(201)).isOne();
             assertThat(eventCount(202)).isOne();
         });
     }
@@ -150,13 +142,15 @@ class MemberProfileCreationIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {2, 3})
+    @ValueSource(ints = {1, 2})
     void missingRequiredNicknameOrUnsupportedVersionGoesToDlt(int version) throws Exception {
         long eventId = 240 + version;
         long userId = 210 + version;
         long subsequentEventId = 220 + version;
         long deadLetterOffset = deadLetterEndOffset();
-        send(eventId, userId, version);
+        sendRecord(Long.toString(userId), """
+            {"event_id":%d,"schema_version":%d,"occurred_at":"2027-01-01T00:00:00Z","userId":%d}
+            """.formatted(eventId, version, userId));
         send(subsequentEventId, 230 + version, 1);
 
         await().atMost(15, TimeUnit.SECONDS).untilAsserted(() ->
@@ -176,7 +170,7 @@ class MemberProfileCreationIntegrationTest {
         doAnswer(invocation -> {
             failures.incrementAndGet();
             throw new DataAccessResourceFailureException("Member DB temporarily unavailable");
-        }).when(repository).insertProfileIfAbsent(userId, null, 42L, "ACTIVE");
+        }).when(repository).insertProfileIfAbsent(userId, "면접연습생", 42L, "ACTIVE");
 
         try {
             send(eventId, userId, 1);
@@ -284,20 +278,20 @@ class MemberProfileCreationIntegrationTest {
         long userId = 402;
 
         transaction.executeWithoutResult(status -> {
-            profiles.createProfile(eventId, userId, null);
+            profiles.createProfile(eventId, userId, "면접연습생");
             status.setRollbackOnly();
         });
 
         assertThat(eventCount(eventId)).isZero();
         assertThat(profileCount(userId)).isZero();
-        profiles.createProfile(eventId, userId, null);
+        profiles.createProfile(eventId, userId, "면접연습생");
         assertThat(eventCount(eventId)).isOne();
         assertThat(profileCount(userId)).isOne();
     }
 
     private Void createAfterStart(CountDownLatch start, long eventId, long userId) throws InterruptedException {
         start.await();
-        profiles.createProfile(eventId, userId, null);
+        profiles.createProfile(eventId, userId, "면접연습생");
         return null;
     }
 
@@ -307,7 +301,8 @@ class MemberProfileCreationIntegrationTest {
               "event_id": %d,
               "schema_version": %d,
               "occurred_at": "2026-12-30T10:00:00Z",
-              "userId": %d
+              "userId": %d,
+              "nickname": "면접연습생"
             }
             """.formatted(eventId, version, userId);
         return sendRecord(Long.toString(userId), payload);

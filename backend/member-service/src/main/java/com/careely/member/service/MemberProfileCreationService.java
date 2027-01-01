@@ -29,7 +29,7 @@ public class MemberProfileCreationService {
 
     @Transactional
     public void createProfile(long eventId, long userId, String nickname) {
-        if (nickname != null && (nickname.isBlank() || nickname.length() < 2 || nickname.length() > 20)) {
+        if (nickname == null || nickname.isBlank() || nickname.length() < 2 || nickname.length() > 20) {
             throw new IllegalArgumentException("회원 프로필 닉네임은 공백이 아닌 2~20자여야 합니다.");
         }
         if (profiles.recordEventIfAbsent(eventId) == 1) {
