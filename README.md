@@ -30,6 +30,8 @@ Auth는 작업 디렉터리의 `.env`를 Java Properties 형식으로 읽습니�
 
 Auth는 Redis와 Kafka 연결에 공통 환경변수를 사용합니다. 해당 변수가 없으면 Redis는 `localhost:6379`, Kafka는 `localhost:9092`를 사용합니다.
 
+배포 전에 기존 `AUTH_REDIS_PASSWORD`와 `AUTH_REDIS_SSL_ENABLED`의 값을 각각 `REDIS_PASSWORD`와 `REDIS_SSL_ENABLED`로 옮겨야 합니다. 기존 이름은 더 이상 적용되지 않습니다.
+
 | 용도 | 설정 |
 | --- | --- |
 | Auth PostgreSQL | `AUTH_DB_URL`, `AUTH_DB_USERNAME`, `AUTH_DB_PASSWORD` |
