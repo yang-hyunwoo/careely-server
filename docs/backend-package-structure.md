@@ -111,7 +111,7 @@ public enum AuthProviderEnum {
 | `common-spring` | `dto.response` | 공통 응답 본문과 필드 검증 오류 DTO |
 | `common-spring` | `error`, `error.enums` | 공통 오류 코드 계약과 오류 enum |
 | `common-spring` | `exception` | API 예외와 MVC 예외 응답 처리 |
-| `common-spring` | `security` | MVC 인증·인가 실패 응답 처리 |
+| `common-spring` | `security` | MVC 인증·인가 실패 응답 처리와 인증 사용자 ID 인자 해석 |
 | `common-spring` | `config` | 공통 Bean과 자동 설정 등록 |
 | `common-spring` | `trace` | Servlet 요청 ID와 HTTP 클라이언트 전파 |
 | `common-kafka` | `event` | 서비스 간 Kafka 토픽 이름 |

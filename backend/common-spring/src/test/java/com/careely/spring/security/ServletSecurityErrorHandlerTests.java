@@ -42,7 +42,9 @@ import java.time.Instant;
 import java.util.Date;
 
 import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -62,6 +64,29 @@ class ServletSecurityErrorHandlerTests {
     @Autowired
     ServletSecurityErrorHandlerTests(MockMvc mvc) {
         this.mvc = mvc;
+    }
+
+    @Test
+    void resolvesBigIntSubjectFromAuthenticatedJwtInsteadOfRequestParameter() throws Exception {
+        mvc.perform(get("/current-subject").param("actorId", "5")
+                        .with(jwt().jwt(token -> token.subject(Long.toString(Long.MAX_VALUE)))))
+                .andExpect(status().isOk())
+                .andExpect(content().string(Long.toString(Long.MAX_VALUE)));
+    }
+
+    @Test
+    void missingJwtReturnsCommonUnauthorizedResponse() throws Exception {
+        mvc.perform(get("/current-subject").param("actorId", "5"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer")))
+                .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void rejectsNonCanonicalJwtSubject() throws Exception {
+        mvc.perform(get("/current-subject").with(jwt().jwt(token -> token.subject("01"))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"));
     }
 
     @Test
@@ -205,6 +230,7 @@ class ServletSecurityErrorHandlerTests {
             ServletSecurityErrorHandler errorHandler
         ) throws Exception {
             return http.authorizeHttpRequests(authorize -> authorize
+                            .requestMatchers("/current-subject").permitAll()
                             .requestMatchers("/method-admin").permitAll()
                             .requestMatchers("/admin").hasRole("ADMIN")
                             .anyRequest().authenticated())
@@ -224,6 +250,11 @@ class ServletSecurityErrorHandlerTests {
      */
     @RestController
     static class ProtectedController {
+
+        @GetMapping("/current-subject")
+        Long currentSubject(@CurrentSubject Long actorId) {
+            return actorId;
+        }
 
         @GetMapping({"/protected", "/protected/{id}"})
         String getProtectedResource() {
