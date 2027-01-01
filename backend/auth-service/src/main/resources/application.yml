@@ -15,15 +15,15 @@ spring:
       ddl-auto: validate
   data:
     redis:
-      host: ${AUTH_REDIS_HOST:localhost}
-      port: ${AUTH_REDIS_PORT:6379}
+      host: ${AUTH_REDIS_HOST:${REDIS_HOST:localhost}}
+      port: ${AUTH_REDIS_PORT:${REDIS_PORT:6379}}
       password: ${AUTH_REDIS_PASSWORD:}
       ssl:
         enabled: ${AUTH_REDIS_SSL_ENABLED:false}
       connect-timeout: 2s
       timeout: 2s
   kafka:
-    bootstrap-servers: ${AUTH_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    bootstrap-servers: ${AUTH_KAFKA_BOOTSTRAP_SERVERS:${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}}
     producer:
       acks: all
       properties:
