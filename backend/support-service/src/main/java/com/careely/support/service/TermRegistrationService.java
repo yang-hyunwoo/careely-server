@@ -8,6 +8,7 @@ import com.careely.support.domain.enums.TermDocumentType;
 import com.careely.support.domain.enums.TermStatus;
 import com.careely.support.repository.TermDocumentRepository;
 import com.careely.support.repository.TermVersionRepository;
+import com.careely.support.security.TermBodyHtml;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.springframework.stereotype.Service;
@@ -33,12 +34,16 @@ public class TermRegistrationService {
         boolean publish,
         Long administratorId
     ) {
+        String sanitizedBody = TermBodyHtml.sanitize(bodyHtml);
+        if (sanitizedBody.isEmpty() && (publish || !bodyHtml.isBlank())) {
+            throw new ApiException(CommonApiErrorCode.INVALID_REQUEST);
+        }
         lockDocument(documentType);
         long versionNumber = versions.findFirstByDocumentTypeOrderByVersionNumberDesc(documentType)
                 .map(latest -> Math.incrementExact(latest.getVersionNumber()))
                 .orElse(0L);
         Instant now = Instant.now();
-        TermVersion version = new TermVersion(documentType, versionNumber, bodyHtml, effectiveDate,
+        TermVersion version = new TermVersion(documentType, versionNumber, sanitizedBody, effectiveDate,
                 administratorId, now);
 
         if (publish) {
@@ -56,6 +61,8 @@ public class TermRegistrationService {
 
         TermVersion draft = versions.findById(id)
                 .orElseThrow(() -> new ApiException(CommonApiErrorCode.NOT_FOUND));
+        requirePublishable(draft);
+        draft.reviseDraftBody(TermBodyHtml.sanitize(draft.getBodyHtml()));
         replacePublication(draft, Instant.now());
         return draft;
     }
@@ -66,6 +73,15 @@ public class TermRegistrationService {
     }
 
     private void replacePublication(TermVersion version, Instant now) {
+        requirePublishable(version);
+        versions.findByDocumentTypeAndStatus(version.getDocumentType(), TermStatus.PUBLISHED).ifPresent(current -> {
+            current.expire(now);
+            versions.flush();
+        });
+        version.publish(now);
+    }
+
+    private void requirePublishable(TermVersion version) {
         try {
             version.requirePublishable();
         } catch (TermPublicationException exception) {
@@ -74,11 +90,5 @@ public class TermRegistrationService {
                 case EMPTY_BODY -> new ApiException(CommonApiErrorCode.INVALID_REQUEST);
             };
         }
-
-        versions.findByDocumentTypeAndStatus(version.getDocumentType(), TermStatus.PUBLISHED).ifPresent(current -> {
-            current.expire(now);
-            versions.flush();
-        });
-        version.publish(now);
     }
 }

@@ -7,6 +7,7 @@ import com.careely.support.domain.enums.TermStatus;
 import com.careely.support.repository.TermVersionRepository;
 import com.careely.support.service.TermRegistrationService;
 import com.careely.support.service.TermQueryService;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -93,6 +94,30 @@ class TermRegistrationPostgresTest {
                 .containsExactly(TermStatus.DRAFT, TermStatus.EXPIRED);
         assertThat(latest.hasNext()).isTrue();
         assertThat(queries.listTerms(PageRequest.of(1, 2)).getContent()).hasSize(2);
+
+        assertSanitizedPublication(draft);
+    }
+
+    private void assertSanitizedPublication(TermVersion published) {
+        var type = TermDocumentType.TERMS;
+        assertThatThrownBy(() -> registrations.registerTerms(type, "<script>ignored()</script>",
+                EFFECTIVE_DATE, false, 1L))
+                .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getErrorCode().httpStatus())
+                        .isEqualTo(400));
+
+        var cleanDraft = registrations.registerTerms(type, "<p onclick=\"ignored()\"><strong>약관</strong></p>",
+                EFFECTIVE_DATE, false, 1L);
+        assertThat(cleanDraft.getVersion()).isEqualTo("v1.4");
+        assertThat(versions.findById(cleanDraft.getId()).orElseThrow().getBodyHtml())
+                .isEqualTo("<p><strong>약관</strong></p>");
+
+        var legacyDraft = versions.save(new TermVersion(type, 5, "<p>&nbsp;</p><script>ignored()</script>",
+                EFFECTIVE_DATE, 1L, Instant.now()));
+        assertThatThrownBy(() -> registrations.publishDraft(legacyDraft.getId()))
+                .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getErrorCode().httpStatus())
+                        .isEqualTo(400));
+        assertThat(statusOf(legacyDraft)).isEqualTo(TermStatus.DRAFT);
+        assertThat(statusOf(published)).isEqualTo(TermStatus.PUBLISHED);
     }
 
     @Test
