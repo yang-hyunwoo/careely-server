@@ -28,11 +28,15 @@ Auth는 작업 디렉터리의 `.env`를 Java Properties 형식으로 읽습니�
 
 비밀번호에 백슬래시(`\`)가 하나 들어 있다면 `.env`에는 백슬래시를 두 번(`\\`) 적습니다. 예를 들어 가짜 비밀번호 `demo\test`는 `.env`에 `AUTH_DB_PASSWORD=demo\\test`로 적습니다.
 
+Auth는 Redis와 Kafka 연결에 공통 환경변수를 사용합니다. 해당 변수가 없으면 Redis는 `localhost:6379`, Kafka는 `localhost:9092`를 사용합니다.
+
+배포 전에 기존 `AUTH_REDIS_PASSWORD`와 `AUTH_REDIS_SSL_ENABLED`의 값을 각각 `REDIS_PASSWORD`와 `REDIS_SSL_ENABLED`로 옮겨야 합니다. 기존 이름은 더 이상 적용되지 않습니다.
+
 | 용도 | 설정 |
 | --- | --- |
 | Auth PostgreSQL | `AUTH_DB_URL`, `AUTH_DB_USERNAME`, `AUTH_DB_PASSWORD` |
-| 로그인 제한 Redis | `AUTH_REDIS_HOST`, `AUTH_REDIS_PORT`, 필요 시 `AUTH_REDIS_PASSWORD`, `AUTH_REDIS_SSL_ENABLED` |
-| Member 이벤트 Kafka | `AUTH_KAFKA_BOOTSTRAP_SERVERS` (기본값 `localhost:9092`). `member-profile-creation-requested` 토픽을 준비합니다. |
+| 로그인 제한 Redis | 공통 `REDIS_HOST`, `REDIS_PORT`. 필요 시 `REDIS_PASSWORD`, `REDIS_SSL_ENABLED`를 설정합니다. |
+| Member 이벤트 Kafka | 공통 `KAFKA_BOOTSTRAP_SERVERS`. `member-profile-creation-requested` 토픽을 준비합니다. |
 | 회원가입 필수 동의 문서 버전 | `AUTH_AGE_CONFIRMATION_VERSION`, `AUTH_TERMS_VERSION`, `AUTH_PRIVACY_VERSION` |
 
 Auth를 시작하기 전에 활성 키 ID(`AUTH_JWT_ACTIVE_KID`), 공개키만 담은 JWKS JSON(`AUTH_JWT_PUBLIC_JWKS_JSON`), 같은 키 ID에 대응하는 RSA 개인키를 설정합니다. 개인키는 PKCS#8 DER 바이트를 Base64로 인코딩한 값입니다. 키 설정이 없거나 활성 키 쌍이 일치하지 않으면 시작이 실패합니다.
