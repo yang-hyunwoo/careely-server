@@ -35,7 +35,7 @@ public class TermRegistrationService {
         Long administratorId
     ) {
         String sanitizedBody = TermBodyHtml.sanitize(bodyHtml);
-        if (sanitizedBody.isEmpty() && (publish || !bodyHtml.isBlank())) {
+        if (sanitizedBody.isEmpty() && (publish || !TermBodyHtml.isEmptyEditorMarkup(bodyHtml))) {
             throw new ApiException(CommonApiErrorCode.INVALID_REQUEST);
         }
         lockDocument(documentType);

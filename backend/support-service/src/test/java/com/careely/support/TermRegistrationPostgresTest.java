@@ -111,13 +111,33 @@ class TermRegistrationPostgresTest {
         assertThat(versions.findById(cleanDraft.getId()).orElseThrow().getBodyHtml())
                 .isEqualTo("<p><strong>약관</strong></p>");
 
-        var legacyDraft = versions.save(new TermVersion(type, 5, "<p>&nbsp;</p><script>ignored()</script>",
+        var emptyEditorDraft = registrations.registerTerms(type, "<p><br></p>", EFFECTIVE_DATE, false, 1L);
+        assertThat(versions.findById(emptyEditorDraft.getId()).orElseThrow().getBodyHtml()).isEmpty();
+        assertThatThrownBy(() -> registrations.publishDraft(emptyEditorDraft.getId()))
+                .isInstanceOfSatisfying(ApiException.class, error -> {
+                    assertThat(error.getErrorCode().httpStatus()).isEqualTo(400);
+                    assertThat(error.getErrorCode().code()).isEqualTo("INVALID_REQUEST");
+                });
+        assertThat(statusOf(emptyEditorDraft)).isEqualTo(TermStatus.DRAFT);
+        assertThat(statusOf(published)).isEqualTo(TermStatus.PUBLISHED);
+
+        var legacyDraft = versions.save(new TermVersion(type, 6, "<p>&nbsp;</p><script>ignored()</script>",
                 EFFECTIVE_DATE, 1L, Instant.now()));
         assertThatThrownBy(() -> registrations.publishDraft(legacyDraft.getId()))
                 .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getErrorCode().httpStatus())
                         .isEqualTo(400));
         assertThat(statusOf(legacyDraft)).isEqualTo(TermStatus.DRAFT);
         assertThat(statusOf(published)).isEqualTo(TermStatus.PUBLISHED);
+
+        var publishableLegacyDraft = versions.save(new TermVersion(type, 7,
+                "<p onclick=\"ignored()\"><strong>약관</strong></p><script>ignored()</script>",
+                EFFECTIVE_DATE, 1L, Instant.now()));
+        registrations.publishDraft(publishableLegacyDraft.getId());
+
+        var storedPublication = versions.findById(publishableLegacyDraft.getId()).orElseThrow();
+        assertThat(storedPublication.getBodyHtml()).isEqualTo("<p><strong>약관</strong></p>");
+        assertThat(storedPublication.getStatus()).isEqualTo(TermStatus.PUBLISHED);
+        assertThat(statusOf(published)).isEqualTo(TermStatus.EXPIRED);
     }
 
     @Test
