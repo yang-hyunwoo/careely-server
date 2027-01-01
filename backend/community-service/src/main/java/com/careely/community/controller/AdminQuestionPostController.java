@@ -4,6 +4,7 @@ import com.careely.community.controller.docs.AdminQuestionPostApi;
 import com.careely.community.security.CurrentAdminAuthorization;
 import com.careely.community.service.QuestionPostService;
 import lombok.RequiredArgsConstructor;
+import com.careely.spring.dto.response.Response;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -28,7 +29,7 @@ public class AdminQuestionPostController implements AdminQuestionPostApi {
     public ResponseEntity<Void> hideQuestionPost(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
         administrators.requireActiveAdmin(jwt);
         posts.hideQuestionPost(id);
-        return ResponseEntity.noContent().build();
+        return Response.noContent();
     }
 
 }

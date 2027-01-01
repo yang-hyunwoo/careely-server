@@ -1,7 +1,7 @@
 package com.careely.community.exception;
 
 import com.careely.community.domain.QuestionPostStateException;
-import com.careely.spring.dto.response.ApiResponse;
+import com.careely.spring.dto.response.Response;
 import com.careely.spring.error.ApiErrorCode;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
@@ -33,7 +33,7 @@ public class QuestionPostExceptionHandler {
     };
 
     @ExceptionHandler(QuestionPostStateException.class)
-    public ResponseEntity<ApiResponse<Void>> handleStateConflict() {
-        return ResponseEntity.status(STATE_CONFLICT.httpStatus()).body(ApiResponse.error(STATE_CONFLICT, null));
+    public ResponseEntity<Response<Void>> handleStateConflict() {
+        return Response.error(STATE_CONFLICT, null);
     }
 }

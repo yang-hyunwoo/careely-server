@@ -4,10 +4,9 @@ import com.careely.community.controller.docs.QuestionPostApi;
 import com.careely.community.dto.request.QuestionPostDraftRequest;
 import com.careely.community.dto.response.QuestionPostResponse;
 import com.careely.community.dto.response.QuestionPostSummaryResponse;
-import com.careely.spring.dto.response.ApiResponse;
+import com.careely.spring.dto.response.Response;
 import com.careely.community.service.QuestionPostService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -35,31 +34,29 @@ public class QuestionPostController implements QuestionPostApi {
 
     @Override
     @PostMapping
-    public ResponseEntity<ApiResponse<QuestionPostResponse>> createQuestionPost(
+    public ResponseEntity<Response<QuestionPostResponse>> createQuestionPost(
         @AuthenticationPrincipal Jwt jwt,
         @RequestBody QuestionPostDraftRequest request
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(
-            ApiResponse.success("질문 게시글 초안을 생성했습니다.", posts.createQuestionPost(authorId(jwt), request))
+        return Response.create(
+            "질문 게시글 초안을 생성했습니다.", posts.createQuestionPost(authorId(jwt), request)
         );
     }
 
     @Override
     @GetMapping
-    public ResponseEntity<ApiResponse<List<QuestionPostSummaryResponse>>> listQuestionPosts(
+    public ResponseEntity<Response<List<QuestionPostSummaryResponse>>> listQuestionPosts(
         @RequestParam(required = false) String category,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "20") int size
     ) {
-        return ResponseEntity.ok(
-            ApiResponse.success("질문 게시글 목록을 조회했습니다.", posts.listQuestionPosts(category, page, size))
-        );
+        return Response.ok("질문 게시글 목록을 조회했습니다.", posts.listQuestionPosts(category, page, size));
     }
 
     @Override
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<QuestionPostResponse>> getQuestionPost(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.success("질문 게시글을 조회했습니다.", posts.getQuestionPost(id)));
+    public ResponseEntity<Response<QuestionPostResponse>> getQuestionPost(@PathVariable Long id) {
+        return Response.ok("질문 게시글을 조회했습니다.", posts.getQuestionPost(id));
     }
 
     @Override
@@ -70,7 +67,7 @@ public class QuestionPostController implements QuestionPostApi {
         @RequestBody QuestionPostDraftRequest request
     ) {
         posts.updateQuestionPost(id, authorId(jwt), request);
-        return ResponseEntity.noContent().build();
+        return Response.noContent();
     }
 
     @Override
@@ -80,7 +77,7 @@ public class QuestionPostController implements QuestionPostApi {
         @AuthenticationPrincipal Jwt jwt
     ) {
         posts.publishQuestionPost(id, authorId(jwt));
-        return ResponseEntity.noContent().build();
+        return Response.noContent();
     }
 
     @Override
@@ -90,7 +87,7 @@ public class QuestionPostController implements QuestionPostApi {
         @AuthenticationPrincipal Jwt jwt
     ) {
         posts.deleteQuestionPost(id, authorId(jwt));
-        return ResponseEntity.noContent().build();
+        return Response.noContent();
     }
 
     private Long authorId(Jwt jwt) {
