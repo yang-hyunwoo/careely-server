@@ -64,7 +64,7 @@ class GatewayRoutingTest {
         "community, /api/notices/42",
         "community, /api/community/questions/42",
         "community, /api/admin/reports",
-        "support, /api/support/tickets/42"
+        "support, /api/support/tickets/42",         "auth, /api/auth/v1/me",         "community, /api/community/v1/question-posts/42",         "support, /api/support/v1/admin/terms"
     })
     void routesRequestWithoutChangingItsTarget(String backend, String path) throws IOException, InterruptedException {
         String requestTarget = path + "?cursor=next%2Fpage";

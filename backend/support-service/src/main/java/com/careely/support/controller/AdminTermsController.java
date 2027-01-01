@@ -13,6 +13,7 @@ import com.careely.support.security.CurrentAdminAuthorization;
 import com.careely.support.service.TermQueryService;
 import com.careely.support.service.TermRegistrationService;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -24,31 +25,23 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /** 관리자 약관 조회, 등록 및 게시 요청을 처리한다. */
 @RestController
+@RequestMapping({"/api/support/admin/terms", "/api/support/v1/admin/terms"})
+@RequiredArgsConstructor
 public class AdminTermsController implements AdminTermsApi {
 
     private final TermRegistrationService registrations;
     private final TermQueryService queries;
-
     private final CurrentAdminAuthorization administrators;
 
-    public AdminTermsController(
-        TermRegistrationService registrations,
-        TermQueryService queries,
-        CurrentAdminAuthorization administrators
-    ) {
-        this.registrations = registrations;
-        this.queries = queries;
-        this.administrators = administrators;
-    }
-
     @Override
-    @GetMapping("/api/support/admin/terms")
+    @GetMapping
     public ResponseEntity<ApiResponse<TermListResponse>> listTerms(
         @AuthenticationPrincipal Jwt jwt,
         @RequestParam(name = "page", defaultValue = "0") int page,
@@ -67,7 +60,7 @@ public class AdminTermsController implements AdminTermsApi {
     }
 
     @Override
-    @PostMapping(value = "/api/support/admin/terms", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<TermRegistrationResponse>> registerTerms(
         @AuthenticationPrincipal Jwt jwt,
         @Valid @RequestBody TermRegistrationRequest request
@@ -83,7 +76,7 @@ public class AdminTermsController implements AdminTermsApi {
     }
 
     @Override
-    @PostMapping("/api/support/admin/terms/{id}/publish")
+    @PostMapping("/{id}/publish")
     public ResponseEntity<ApiResponse<TermRegistrationResponse>> publishDraft(
         @AuthenticationPrincipal Jwt jwt,
         @PathVariable("id") Long id

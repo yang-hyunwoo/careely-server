@@ -223,6 +223,44 @@ class AuthAccountHttpTest {
     }
 
     @Test
+    void versionedPublicRoutesPreserveAuthenticationCsrfAndCookies() throws Exception {
+        String base = "/api/auth/v1";
+        String email = "versioned-login@example.com";
+        mvc.perform(post(base + "/register").contentType(MediaType.APPLICATION_JSON).content(registration(email)))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.memberProfileStatus").value("PENDING"));
+        mvc.perform(get(base + "/me")).andExpect(status().isUnauthorized());
+        var appLogin = mvc.perform(post(base + "/app/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(credentials(email, PASSWORD)))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store")).andReturn();
+        var tokens = body(appLogin).path("data");
+        mvc.perform(get(base + "/me").header("Authorization", "Bearer " + tokens.path("accessToken").asString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.email").value(email));
+        mvc.perform(post(base + "/app/refresh").contentType(MediaType.APPLICATION_JSON)
+                        .header("Authorization", "Bearer invalid")
+                        .content(json.writeValueAsString(Map.of("refreshToken", tokens.path("refreshToken").asString()))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.refreshToken").isString());
+
+        mvc.perform(post(base + "/web/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(credentials(email, PASSWORD)))
+                .andExpect(status().isForbidden());
+        var csrf = mvc.perform(get(base + "/csrf")).andExpect(status().isOk()).andReturn();
+        Cookie csrfCookie = csrf.getResponse().getCookie("careely-xsrf");
+        String csrfToken = body(csrf).path("data").path("token").asString();
+        var webLogin = mvc.perform(post(base + "/web/login").contentType(MediaType.APPLICATION_JSON)
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfToken).content(credentials(email, PASSWORD)))
+                .andExpect(status().isOk()).andExpect(header().string("Set-Cookie", containsString("HttpOnly")))
+                .andExpect(jsonPath("$.data.refreshToken").doesNotExist()).andReturn();
+        Cookie refresh = webLogin.getResponse().getCookie("careely-refresh");
+        mvc.perform(post(base + "/web/refresh").cookie(refresh, csrfCookie))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(base + "/web/refresh").cookie(refresh, csrfCookie)
+                        .header("X-XSRF-TOKEN", csrfToken).header("Authorization", "Bearer invalid"))
+                .andExpect(status().isOk()).andExpect(header().string("Set-Cookie", containsString("HttpOnly")))
+                .andExpect(jsonPath("$.data.refreshToken").doesNotExist());
+    }
+
+    @Test
     void appLoginIssuesTokensAndStoresOnlyRefreshDigest() throws Exception {
         long accountId = register("app@example.com");
 
