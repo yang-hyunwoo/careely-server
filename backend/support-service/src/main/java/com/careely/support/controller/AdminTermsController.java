@@ -1,11 +1,14 @@
 package com.careely.support.controller;
 
+import com.careely.jpa.dto.response.PageDto;
 import com.careely.jpa.pagination.PageRequests;
 import com.careely.spring.dto.response.Response;
 import com.careely.spring.error.enums.CommonApiErrorCode;
 import com.careely.support.controller.docs.AdminTermsApi;
+import com.careely.support.domain.enums.TermDocumentType;
+import com.careely.support.domain.enums.TermStatus;
 import com.careely.support.dto.request.TermRegistrationRequest;
-import com.careely.support.dto.response.TermListResponse;
+import com.careely.support.dto.response.TermListItemResponse;
 import com.careely.support.dto.response.TermRegistrationResponse;
 import com.careely.support.dto.response.mapper.AdminTermsResponseMapper;
 import com.careely.support.security.CurrentAdminAuthorization;
@@ -38,14 +41,17 @@ public class AdminTermsController implements AdminTermsApi {
 
     @Override
     @GetMapping
-    public ResponseEntity<Response<TermListResponse>> listTerms(
+    public ResponseEntity<Response<PageDto<TermListItemResponse>>> listTerms(
         @AuthenticationPrincipal Jwt jwt,
         @RequestParam(name = "page", defaultValue = "0") int page,
-        @RequestParam(name = "size", defaultValue = "20") int size
+        @RequestParam(name = "size", defaultValue = "20") int size,
+        @RequestParam(name = "keyword", required = false) String keyword,
+        @RequestParam(name = "documentType", required = false) TermDocumentType documentType,
+        @RequestParam(name = "status", required = false) TermStatus status
     ) {
         var pageable = PageRequests.of(page, size, Sort.unsorted());
         administrators.requireActiveAdmin(jwt);
-        var response = AdminTermsResponseMapper.toListResponse(queries.listTerms(pageable));
+        var response = AdminTermsResponseMapper.toListResponse(queries.listTerms(pageable, keyword, documentType, status));
         return Response.ok("약관 목록을 조회했습니다.", response);
     }
 

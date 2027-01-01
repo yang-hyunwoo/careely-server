@@ -1,10 +1,11 @@
 package com.careely.support.service;
 
-import com.careely.support.repository.TermVersionRepository;
+import com.careely.support.domain.enums.TermDocumentType;
+import com.careely.support.domain.enums.TermStatus;
+import com.careely.support.repository.TermVersionSearchRepository;
 import com.careely.support.repository.TermVersionSummary;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,14 +13,19 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class TermQueryService {
 
-    private final TermVersionRepository versions;
+    private final TermVersionSearchRepository versions;
 
-    public TermQueryService(TermVersionRepository versions) {
+    public TermQueryService(TermVersionSearchRepository versions) {
         this.versions = versions;
     }
 
     @Transactional(readOnly = true)
-    public Page<TermVersionSummary> listTerms(PageRequest pageable) {
-        return versions.findAllProjectedBy(pageable.withSort(Sort.by(Sort.Direction.DESC, "createdAt", "id")));
+    public Page<TermVersionSummary> listTerms(
+        PageRequest pageable,
+        String keyword,
+        TermDocumentType documentType,
+        TermStatus status
+    ) {
+        return versions.searchTerms(pageable, keyword, documentType, status);
     }
 }
