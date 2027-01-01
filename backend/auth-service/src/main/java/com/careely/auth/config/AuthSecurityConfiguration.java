@@ -44,13 +44,9 @@ public class AuthSecurityConfiguration {
     ) throws Exception {
         var paths = PathPatternRequestMatcher.withDefaults();
         var webSessionPosts = new OrRequestMatcher(
-                paths.matcher(HttpMethod.POST, "/api/auth/web/login"),
-                paths.matcher(HttpMethod.POST, "/api/auth/web/refresh"),
                 paths.matcher(HttpMethod.POST, "/api/auth/v1/web/login"),
                 paths.matcher(HttpMethod.POST, "/api/auth/v1/web/refresh"));
         var refreshPosts = new OrRequestMatcher(
-                paths.matcher(HttpMethod.POST, "/api/auth/app/refresh"),
-                paths.matcher(HttpMethod.POST, "/api/auth/web/refresh"),
                 paths.matcher(HttpMethod.POST, "/api/auth/v1/app/refresh"),
                 paths.matcher(HttpMethod.POST, "/api/auth/v1/web/refresh"));
         var bearerTokens = new DefaultBearerTokenResolver();
@@ -72,10 +68,9 @@ public class AuthSecurityConfiguration {
                 .authorizeHttpRequests(requests -> {
                     requests.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                             .requestMatchers(HttpMethod.GET, JWKS_PATH, "/actuator/health").permitAll()
-                            .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/auth/v1/csrf").permitAll()
-                            .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/app/login",
-                                    "/api/auth/web/login", "/api/auth/app/refresh", "/api/auth/web/refresh",
-                                    "/api/auth/v1/register", "/api/auth/v1/app/login", "/api/auth/v1/web/login",
+                            .requestMatchers(HttpMethod.GET, "/api/auth/v1/csrf").permitAll()
+                            .requestMatchers(HttpMethod.POST, "/api/auth/v1/register", "/api/auth/v1/app/login",
+                                    "/api/auth/v1/web/login",
                                     "/api/auth/v1/app/refresh", "/api/auth/v1/web/refresh").permitAll();
                     if (openApiEnabled) {
                         requests.requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**",

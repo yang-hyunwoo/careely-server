@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping({"/api/auth", "/api/auth/v1"})
+@RequestMapping("/api/auth/v1")
 public class AccountController implements AccountApi {
 
     private final AuthAccountService accounts;
