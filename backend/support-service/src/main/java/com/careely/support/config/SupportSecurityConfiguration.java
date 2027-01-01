@@ -52,6 +52,8 @@ public class SupportSecurityConfiguration {
                         requests.requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**",
                                 "/scalar", "/scalar/**").permitAll();
                     }
+                    requests.requestMatchers(HttpMethod.POST, "/api/support/v1/admin/terms/{id}/discard")
+                            .hasRole("ADMIN");
                     requests.anyRequest().denyAll();
                 })
                 .exceptionHandling(exceptions -> exceptions

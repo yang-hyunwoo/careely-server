@@ -7,7 +7,6 @@ import com.careely.support.repository.TermVersionSearchRepository;
 import com.careely.support.repository.TermVersionSummary;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.Projections;
-import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.EntityManager;
 import java.util.List;
@@ -44,16 +43,14 @@ public class QuerydslTermVersionSearchRepository implements TermVersionSearchRep
         if (documentType != null) {
             filters.and(version.documentType.eq(documentType));
         }
-        if (status != null) {
-            filters.and(version.status.eq(status));
-        }
+        filters.and(status == null ? version.status.ne(TermStatus.DISCARDED) : version.status.eq(status));
         if (keyword != null && !keyword.isBlank()) {
             filters.and(matchesKeyword(version, keyword.strip()));
         }
 
         List<? extends TermVersionSummary> rows = queries
                 .select(Projections.constructor(TermVersionSummaryRow.class, version.id, version.documentType,
-                        version.versionNumber, version.effectiveDate, version.status, version.createdAt))
+                        version.version, version.effectiveDate, version.status, version.createdAt))
                 .from(version)
                 .where(filters)
                 .orderBy(version.createdAt.desc(), version.id.desc())
@@ -66,8 +63,7 @@ public class QuerydslTermVersionSearchRepository implements TermVersionSearchRep
     }
 
     private BooleanBuilder matchesKeyword(QTermVersion version, String keyword) {
-        var versionText = Expressions.stringTemplate("concat('v1.', str({0}))", version.versionNumber);
-        var matches = new BooleanBuilder(versionText.containsIgnoreCase(keyword));
+        var matches = new BooleanBuilder(version.version.containsIgnoreCase(keyword));
         var matchingTypes = DOCUMENT_TITLES.entrySet().stream()
                 .filter(entry -> entry.getValue().contains(keyword))
                 .map(Map.Entry::getKey)

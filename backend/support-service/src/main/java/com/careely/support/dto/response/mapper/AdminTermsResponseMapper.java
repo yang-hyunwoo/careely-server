@@ -19,7 +19,7 @@ public final class AdminTermsResponseMapper {
     public static PageDto<TermListItemResponse> toListResponse(Page<TermVersionSummary> versions) {
         return PageResponseMapper.toPageResponse(versions,
                 version -> new TermListItemResponse(version.getId(), version.getDocumentType(),
-                        TermVersion.formatVersion(version.getVersionNumber()), version.getEffectiveDate(),
+                        version.getVersion(), version.getEffectiveDate(),
                         version.getStatus(), version.getCreatedAt()));
     }
 

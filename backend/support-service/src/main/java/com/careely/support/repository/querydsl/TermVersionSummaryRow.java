@@ -15,7 +15,7 @@ public class TermVersionSummaryRow implements TermVersionSummary {
 
     private final Long id;
     private final TermDocumentType documentType;
-    private final long versionNumber;
+    private final String version;
     private final LocalDate effectiveDate;
     private final TermStatus status;
     private final Instant createdAt;

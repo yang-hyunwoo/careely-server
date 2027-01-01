@@ -13,7 +13,7 @@ import java.time.LocalDate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 약관 버전을 등록하고 초안을 수정하거나 게시한다. */
+/** 약관 버전을 등록하고 초안을 수정, 게시 또는 폐기한다. */
 @Service
 public class TermRegistrationService {
 
@@ -63,6 +63,13 @@ public class TermRegistrationService {
         String sanitizedBody = sanitizeDraftBody(bodyHtml);
         TermVersion draft = getLockedVersion(id);
         draft.updateDraft(sanitizedBody, effectiveDate);
+        return draft;
+    }
+
+    @Transactional
+    public TermVersion discardDraft(Long id) {
+        TermVersion draft = getLockedVersion(id);
+        draft.discard();
         return draft;
     }
 

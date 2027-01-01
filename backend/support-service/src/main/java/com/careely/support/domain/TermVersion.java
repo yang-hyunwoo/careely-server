@@ -4,6 +4,7 @@ import com.careely.core.exception.DomainException;
 import com.careely.support.domain.enums.TermDocumentType;
 import com.careely.support.domain.enums.TermError;
 import com.careely.support.domain.enums.TermStatus;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -21,6 +22,8 @@ import lombok.Getter;
 @Table(name = "term_versions")
 public class TermVersion {
 
+    private static final int VERSIONS_PER_MAJOR = 10;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Getter
@@ -32,8 +35,14 @@ public class TermVersion {
 
     @Getter
     private long versionNumber;
+
+    @Getter
+    @Column(name = "version_label", nullable = false, updatable = false, length = 30)
+    private String version;
+
     @Getter
     private String bodyHtml;
+
     @Getter
     private LocalDate effectiveDate;
 
@@ -60,6 +69,7 @@ public class TermVersion {
     ) {
         this.documentType = documentType;
         this.versionNumber = versionNumber;
+        this.version = formatVersion(versionNumber);
         this.bodyHtml = bodyHtml;
         this.effectiveDate = effectiveDate;
         this.createdBy = createdBy;
@@ -89,6 +99,11 @@ public class TermVersion {
         }
     }
 
+    public void discard() {
+        requireDraft(TermError.DISCARD_REQUIRES_DRAFT);
+        this.status = TermStatus.DISCARDED;
+    }
+
     public void reviseDraftBody(String bodyHtml) {
         requireDraft(TermError.EDIT_REQUIRES_DRAFT);
         this.bodyHtml = Objects.requireNonNull(bodyHtml, "bodyHtml");
@@ -106,11 +121,9 @@ public class TermVersion {
         }
     }
 
-    public String getVersion() {
-        return formatVersion(versionNumber);
-    }
-
-    public static String formatVersion(long versionNumber) {
-        return "v1." + versionNumber;
+    private static String formatVersion(long versionNumber) {
+        long major = versionNumber / VERSIONS_PER_MAJOR + 1;
+        long minor = versionNumber % VERSIONS_PER_MAJOR;
+        return "v" + major + "." + minor;
     }
 }

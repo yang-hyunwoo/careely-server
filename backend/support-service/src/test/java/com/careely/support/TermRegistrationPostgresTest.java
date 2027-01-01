@@ -12,11 +12,13 @@ import com.careely.support.service.TermQueryService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -220,6 +222,128 @@ class TermRegistrationPostgresTest {
         assertThat(queries.listTerms(PageRequest.of(0, 20), "v1.%", null, null)).isEmpty();
 
         assertSanitizedPublication(draft);
+    }
+
+    @Test
+    void rollsVersionFromOnePointNineToTwoPointZeroAndSearchesTheDisplayedVersion() {
+        var type = TermDocumentType.TERMS;
+        var lastMinor = versions.save(new TermVersion(type, 9, "<p>약관</p>", EFFECTIVE_DATE, 1L, Instant.now()));
+        assertThat(lastMinor.getVersion()).isEqualTo("v1.9");
+
+        var firstMajor = register(type, true);
+        assertThat(firstMajor.getVersion()).isEqualTo("v2.0");
+        assertThat(queries.listTerms(PageRequest.of(0, 20), "V2.0", type, TermStatus.PUBLISHED).getContent())
+                .extracting(version -> version.getId()).containsExactly(firstMajor.getId());
+
+        var nextDraft = register(type, false);
+        assertThat(nextDraft.getVersion()).isEqualTo("v2.1");
+        assertThat(registrations.publishDraft(nextDraft.getId()).getVersion()).isEqualTo("v2.1");
+    }
+
+    @Test
+    void preservesDiscardedVersionAndRejectsDiscardingPublicationHistory() {
+        var type = TermDocumentType.TERMS;
+        var expired = register(type, true);
+        var published = register(type, true);
+        var draft = register(type, false);
+
+        assertThat(registrations.discardDraft(draft.getId()).getVersion()).isEqualTo(draft.getVersion());
+        assertThat(statusOf(draft)).isEqualTo(TermStatus.DISCARDED);
+        assertThat(queries.listTerms(PageRequest.of(0, 10), null, type, TermStatus.DISCARDED).getContent())
+                .extracting(version -> version.getId()).containsExactly(draft.getId());
+        for (var version : List.of(expired, published, draft)) {
+            assertThatThrownBy(() -> registrations.discardDraft(version.getId()))
+                    .isInstanceOfSatisfying(DomainException.class,
+                            error -> assertThat(error.reason()).isEqualTo(TermError.DISCARD_REQUIRES_DRAFT));
+        }
+        assertThatThrownBy(() -> registrations.publishDraft(draft.getId()))
+                .isInstanceOfSatisfying(DomainException.class,
+                        error -> assertThat(error.reason()).isEqualTo(TermError.PUBLISH_REQUIRES_DRAFT));
+        assertDraftEditConflict(draft.getId());
+        assertThat(statusOf(expired)).isEqualTo(TermStatus.EXPIRED);
+        assertThat(statusOf(published)).isEqualTo(TermStatus.PUBLISHED);
+        assertThat(register(type, false).getVersionNumber()).isEqualTo(draft.getVersionNumber() + 1);
+    }
+
+    @Test
+    void excludesDiscardedFromDefaultPagesAndSearchButAllowsExplicitStatusFilter() {
+        var type = TermDocumentType.TERMS;
+        for (int number = 0; number < 26; number++) {
+            var version = register(type, number % 5 == 0);
+            if (number == 1 || number == 12 || number == 24) {
+                registrations.discardDraft(version.getId());
+            }
+        }
+        register(TermDocumentType.PRIVACY_POLICY, false);
+        var firstPage = PageRequest.of(0, 20);
+        var nextPage = PageRequest.of(1, 20);
+
+        var all = queries.listTerms(firstPage, null, null, null);
+        assertThat(all.getContent()).hasSize(20)
+                .extracting(version -> version.getStatus()).doesNotContain(TermStatus.DISCARDED);
+        assertThat(all.getTotalElements()).isEqualTo(24);
+        assertThat(all.getTotalPages()).isEqualTo(2);
+        assertThat(all.hasNext()).isTrue();
+        var remaining = queries.listTerms(nextPage, null, null, null);
+        assertThat(remaining.getContent()).hasSize(4)
+                .extracting(version -> version.getStatus()).doesNotContain(TermStatus.DISCARDED);
+        assertThat(remaining.getTotalElements()).isEqualTo(24);
+        assertThat(remaining.hasNext()).isFalse();
+
+        var documentSearch = queries.listTerms(firstPage, "서비스 이용", type, null);
+        assertThat(documentSearch.getContent()).hasSize(20)
+                .extracting(version -> version.getStatus()).doesNotContain(TermStatus.DISCARDED);
+        assertThat(documentSearch.getTotalElements()).isEqualTo(23);
+        assertThat(documentSearch.getTotalPages()).isEqualTo(2);
+        assertThat(documentSearch.hasNext()).isTrue();
+        assertThat(queries.listTerms(firstPage, "v2.2", type, null)).isEmpty();
+
+        var discarded = queries.listTerms(firstPage, "서비스 이용", type, TermStatus.DISCARDED);
+        assertThat(discarded.getContent()).extracting(version -> version.getVersion())
+                .containsExactly("v3.4", "v2.2", "v1.1");
+        assertThat(discarded.getTotalElements()).isEqualTo(3);
+        assertThat(discarded.getTotalPages()).isEqualTo(1);
+        assertThat(discarded.hasNext()).isFalse();
+        assertThat(queries.listTerms(firstPage, "v2.2", type, TermStatus.DISCARDED).getTotalElements()).isEqualTo(1);
+        assertThat(queries.listTerms(firstPage, null, type, TermStatus.DRAFT).getTotalElements()).isEqualTo(17);
+        assertThat(queries.listTerms(firstPage, null, type, TermStatus.PUBLISHED).getTotalElements()).isEqualTo(1);
+        assertThat(queries.listTerms(firstPage, null, type, TermStatus.EXPIRED).getTotalElements()).isEqualTo(5);
+    }
+
+    @Test
+    void concurrentDiscardAndPublishAllowOnlyOneTransition() throws Exception {
+        var draft = register(TermDocumentType.TERMS, false);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var discard = executor.submit(() -> {
+                start.await();
+                return transitionOutcome(() -> registrations.discardDraft(draft.getId()));
+            });
+            var publication = executor.submit(() -> {
+                start.await();
+                return transitionOutcome(() -> registrations.publishDraft(draft.getId()));
+            });
+            start.countDown();
+
+            var discardOutcome = discard.get(15, TimeUnit.SECONDS);
+            var publicationOutcome = publication.get(15, TimeUnit.SECONDS);
+            if (discardOutcome == TermStatus.DISCARDED) {
+                assertThat(publicationOutcome).isEqualTo(TermError.PUBLISH_REQUIRES_DRAFT);
+                assertThat(statusOf(draft)).isEqualTo(TermStatus.DISCARDED);
+            } else {
+                assertThat(discardOutcome).isEqualTo(TermError.DISCARD_REQUIRES_DRAFT);
+                assertThat(publicationOutcome).isEqualTo(TermStatus.PUBLISHED);
+                assertThat(statusOf(draft)).isEqualTo(TermStatus.PUBLISHED);
+            }
+        }
+    }
+
+    private Enum<?> transitionOutcome(Supplier<TermVersion> transition) {
+        try {
+            return transition.get().getStatus();
+        } catch (DomainException error) {
+            return error.reason();
+        }
     }
 
     private void assertSanitizedPublication(TermVersion published) {

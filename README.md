@@ -110,6 +110,22 @@ $env:SUPPORT_JWT_JWKS_URI = 'http://localhost:9081/api/auth/.well-known/jwks.jso
    내부 서비스 토큰과 현재 활성 관리자의 Access JWT로 `204 No Content`를 받는지 확인합니다.
 3. Auth 내부 API의 정상 응답을 확인한 뒤 Support를 배포합니다.
 
+#### 약관 버전 라벨 마이그레이션
+
+이 배포에서는 구버전 Support가 `version_label` 없이 약관을 등록할 수 있으므로, V6의 `NOT NULL`
+제약을 적용하기 전에 약관 쓰기를 일시 중단합니다. 다음 순서로 배포합니다.
+
+1. Support Flyway V3·V4·V4.1이 적용됐는지 확인합니다. Gateway에서 약관 등록 `POST /api/support/v1/admin/terms`,
+   초안 수정 `PATCH /api/support/v1/admin/terms/{id}`, 게시·폐기 `POST /api/support/v1/admin/terms/{id}/publish`와
+   `POST /api/support/v1/admin/terms/{id}/discard`를 차단합니다. Support로 직접 들어오는 약관 쓰기 경로도 차단합니다.
+2. 구버전 Support의 진행 중인 약관 쓰기 요청과 DB 트랜잭션이 모두 끝났는지 확인합니다. 모든 쓰기 경로가 차단된 상태에서
+   신버전으로 Flyway V5·V6을 적용하고 마이그레이션 성공을 확인합니다.
+3. 약관 쓰기를 처리할 수 있는 모든 Support 인스턴스를 신버전으로 전환합니다. 각 인스턴스의 상태와 약관 API 응답,
+   기존 게시본의 공개 버전 값이 배포 전과 같은지 확인합니다. 등록·수정·게시·폐기는 검증 환경에서 신버전과 같은
+   마이그레이션 조합으로 확인합니다.
+4. 구버전 인스턴스가 쓰기 트래픽을 받을 수 없고, 신버전 전환 및 검증이 끝났음을 확인한 뒤 차단을 해제합니다.
+   전환이나 검증에 실패하면 약관 쓰기 차단을 유지합니다.
+
 로컬에서는 다음 명령을 실행한 PowerShell에서 두 서비스를 시작하거나, 생성한 값을 Git에서 제외된
 `.env`에 설정합니다.
 
@@ -124,13 +140,22 @@ Auth에서 `AUTH_JWT_ISSUER` 또는 `AUTH_JWT_ACCESS_AUDIENCE`를 변경했다�
 
 관리자 Access JWT로 `POST /api/support/v1/admin/terms`를 호출해 새 버전을 등록합니다.
 요청은 `documentType`(`TERMS`, `PRIVACY_POLICY`, `PRIVACY_COLLECTION_CONSENT`), `bodyHtml`,
-`effectiveDate`(`YYYY-MM-DD`), `publish`를 받습니다. 버전은 문서 종류마다 `v1.0`, `v1.1` 순으로 부여합니다.
+`effectiveDate`(`YYYY-MM-DD`), `publish`를 받습니다. 버전은 문서 종류마다 `v1.0`부터 시작해
+`v1.9` 다음 순번부터는 새 형식인 `v2.0`, `v2.1` 등을 사용합니다. 기존 약관에 발급된 버전 문자열과
+그 버전을 참조하는 가입 동의 이력은 그대로 보존합니다.
 `publish=false`는 `DRAFT`를 저장합니다. `publish=true`는 즉시 `PUBLISHED`로 등록하고
 같은 종류의 기존 게시본을 `EXPIRED`로 변경합니다. 시행일은 문서에 표시하는 날짜입니다.
 
 저장한 초안은 관리자 Access JWT로 `POST /api/support/v1/admin/terms/{id}/publish`를 호출해 게시합니다.
 요청 본문은 필요 없으며, `id`는 등록 응답의 약관 버전 ID입니다. 초안의 버전과 시행일을 유지하고
 같은 문서 종류의 기존 게시본을 만료합니다. 이미 게시했거나 만료된 버전은 `409`를 반환합니다.
+
+활성 관리자는 `POST /api/support/v1/admin/terms/{id}/discard`로 초안을 폐기할 수 있습니다.
+본문 없이 호출하며, 응답은 기존 ID·버전과 `DISCARDED` 상태를 반환합니다. 게시 중·만료·이미 폐기된
+버전은 `409 TERM_DRAFT_DISCARD_CONFLICT`를 반환합니다. 폐기한 버전 번호는 재사용하지 않으며
+관리자 목록에서 `status=DISCARDED`로 조회할 수 있습니다. 상태를 생략한 목록과 검색에서는 폐기본을 제외합니다.
+
+약관의 문단과 제목은 `data-align`의 `center`, `right`, `justify`를 지원합니다. 왼쪽 정렬은 속성을 생략합니다.
 
 개발 환경에서 `SUPPORT_OPENAPI_ENABLED=true`를 지정하면 `/v3/api-docs`와 `/scalar`를 확인할 수 있습니다.
 PostgreSQL 통합 테스트를 실행하려면 빈 테스트 DB의 `SUPPORT_TEST_DB_URL`, `SUPPORT_TEST_DB_USERNAME`과
