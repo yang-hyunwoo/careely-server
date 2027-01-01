@@ -151,7 +151,7 @@ class MemberProfileCreationIntegrationTest {
 
         send(711, userId, 1);
         await().atMost(15, TimeUnit.SECONDS).untilAsserted(() ->
-            mvc.perform(get(READINESS).header("Authorization", "Bearer member-access"))
+            mvc.perform(get(READINESS).header("Authorization", "Bearer member-access").param("userId", "999"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.ready").value(true)));
     }
 
