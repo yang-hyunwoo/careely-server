@@ -19,7 +19,7 @@ public class TermQueryService {
     }
 
     @Transactional(readOnly = true)
-    public Page<TermVersionSummary> listTerms(int page, int size) {
-        return versions.findAllProjectedBy(PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
+    public Page<TermVersionSummary> listTerms(PageRequest pageable) {
+        return versions.findAllProjectedBy(pageable.withSort(Sort.by(Sort.Direction.DESC, "createdAt", "id")));
     }
 }

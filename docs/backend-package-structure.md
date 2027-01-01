@@ -116,6 +116,7 @@ public enum AuthProviderEnum {
 | `common-spring` | `trace` | Servlet 요청 ID와 HTTP 클라이언트 전파 |
 | `common-kafka` | `event` | 서비스 간 Kafka 토픽 이름 |
 | `common-security` | `jwt` | Access JWT 검증과 인증 권한 변환 |
+| `common-jpa` | `pagination` | 페이지 요청 생성과 범위 검증 |
 | `common-jpa` | `entity` | 여러 서비스에서 상속하는 공통 영속성 모델 |
 | `common-jpa` | `dto.response`, `dto.response.mapper` | 페이지 응답 DTO와 Spring Data `Page` 변환 |
 

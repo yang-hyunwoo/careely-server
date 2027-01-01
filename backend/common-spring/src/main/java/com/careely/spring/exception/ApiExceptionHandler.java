@@ -1,5 +1,6 @@
 package com.careely.spring.exception;
 
+import com.careely.jpa.pagination.InvalidPageRequestException;
 import com.careely.spring.dto.response.ApiResponse;
 import com.careely.spring.dto.response.FieldViolation;
 import com.careely.spring.error.ApiErrorCode;
@@ -42,7 +43,7 @@ public class ApiExceptionHandler {
         return ResponseEntity.badRequest().body(ApiResponse.error(CommonApiErrorCode.INVALID_REQUEST, violations));
     }
 
-    @ExceptionHandler(HttpMessageNotReadableException.class)
+    @ExceptionHandler({HttpMessageNotReadableException.class, InvalidPageRequestException.class})
     public ResponseEntity<ApiResponse<Void>> handleUnreadableRequest() {
         return ResponseEntity.badRequest().body(ApiResponse.error(CommonApiErrorCode.INVALID_REQUEST, null));
     }

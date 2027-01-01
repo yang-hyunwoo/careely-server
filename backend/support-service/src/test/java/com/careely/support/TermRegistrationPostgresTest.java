@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.PageRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -85,13 +86,13 @@ class TermRegistrationPostgresTest {
         assertThat(statusOf(draft)).isEqualTo(TermStatus.PUBLISHED);
         assertThat(statusOf(blankDraft)).isEqualTo(TermStatus.DRAFT);
 
-        var latest = queries.listTerms(0, 2);
+        var latest = queries.listTerms(PageRequest.of(0, 2));
         assertThat(latest.getContent()).extracting(version -> version.getId())
                 .containsExactly(blankDraft.getId(), replacement.getId());
         assertThat(latest.getContent()).extracting(version -> version.getStatus())
                 .containsExactly(TermStatus.DRAFT, TermStatus.EXPIRED);
         assertThat(latest.hasNext()).isTrue();
-        assertThat(queries.listTerms(1, 2).getContent()).hasSize(2);
+        assertThat(queries.listTerms(PageRequest.of(1, 2)).getContent()).hasSize(2);
     }
 
     @Test

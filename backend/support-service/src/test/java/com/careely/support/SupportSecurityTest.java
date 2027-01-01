@@ -3,11 +3,13 @@ package com.careely.support;
 import com.careely.support.domain.TermVersion;
 import com.careely.support.domain.enums.TermDocumentType;
 import com.careely.support.service.TermRegistrationService;
-import com.careely.support.service.TermQueryService;
+import com.careely.support.repository.TermVersionRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,6 +21,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -68,13 +72,14 @@ class SupportSecurityTest {
     private TermRegistrationService registrations;
 
     @MockitoBean
-    private TermQueryService queries;
+    private TermVersionRepository versions;
 
     @Test
     void listsTermsForCurrentAdmin() throws Exception {
         allowCurrentAdmin();
         given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
-        given(queries.listTerms(0, 20)).willReturn(Page.empty());
+        given(versions.findAllProjectedBy(PageRequest.of(0, 20, Sort.Direction.DESC, "createdAt", "id")))
+                .willReturn(Page.empty());
 
         mvc.perform(get(ADMIN_TERMS_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
                         .header("X-Request-ID", REQUEST_ID))
@@ -86,17 +91,28 @@ class SupportSecurityTest {
     }
 
     @Test
-    void rejectsUnauthorizedOrInvalidTermsListRequests() throws Exception {
+    void rejectsUnauthorizedTermsListRequests() throws Exception {
         given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
         given(jwtDecoder.decode("user-token")).willReturn(accessJwt("user-token", "USER"));
 
         mvc.perform(get(ADMIN_TERMS_PATH)).andExpect(status().isUnauthorized());
         mvc.perform(get(ADMIN_TERMS_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer user-token"))
                 .andExpect(status().isForbidden());
-        mvc.perform(get(ADMIN_TERMS_PATH).param("size", "101")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer admin-token"))
-                .andExpect(status().isBadRequest());
-        verifyNoInteractions(queries);
+        verifyNoInteractions(versions);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1, 20", "0, 101", "2147483647, 2"})
+    void rejectsInvalidTermsPage(String page, String size) throws Exception {
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+
+        mvc.perform(get(ADMIN_TERMS_PATH).param("page", page).param("size", size)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .header("X-Request-ID", REQUEST_ID))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+        auth.verify();
+        verifyNoInteractions(versions);
     }
 
     @Autowired
