@@ -49,7 +49,7 @@ public class AdminTermsController implements AdminTermsApi {
 
     @Override
     @GetMapping("/api/support/admin/terms")
-    public ApiResponse<TermListResponse> listTerms(
+    public ResponseEntity<ApiResponse<TermListResponse>> listTerms(
         @AuthenticationPrincipal Jwt jwt,
         @RequestParam(name = "page", defaultValue = "0") int page,
         @RequestParam(name = "size", defaultValue = "20") int size
@@ -62,8 +62,8 @@ public class AdminTermsController implements AdminTermsApi {
                         TermVersion.formatVersion(version.getVersionNumber()), version.getEffectiveDate(),
                         version.getStatus(), version.getCreatedAt()))
                 .toList();
-        return ApiResponse.success("약관 목록을 조회했습니다.",
-                new TermListResponse(items, page, size, versions.getTotalElements(), versions.hasNext()));
+        return ResponseEntity.ok(ApiResponse.success("약관 목록을 조회했습니다.",
+                new TermListResponse(items, page, size, versions.getTotalElements(), versions.hasNext())));
     }
 
     @Override
