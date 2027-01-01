@@ -4,7 +4,9 @@ import com.careely.jpa.dto.response.PageDto;
 import com.careely.spring.dto.response.Response;
 import com.careely.support.domain.enums.TermDocumentType;
 import com.careely.support.domain.enums.TermStatus;
+import com.careely.support.dto.request.TermDraftUpdateRequest;
 import com.careely.support.dto.request.TermRegistrationRequest;
+import com.careely.support.dto.response.TermDetailResponse;
 import com.careely.support.dto.response.TermListItemResponse;
 import com.careely.support.dto.response.TermRegistrationResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -35,6 +37,20 @@ public interface AdminTermsApi {
         @Parameter(description = "게시 상태 필터", example = "PUBLISHED") TermStatus status
     );
 
+    @Operation(summary = "관리자 약관 상세 조회",
+        description = "게시 상태와 관계없이 지정한 약관 버전의 메타데이터와 HTML 본문을 조회합니다.",
+        security = @SecurityRequirement(name = "bearerAuth"))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "상세 조회 완료")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "잘못된 약관 버전 ID")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "인증 필요")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "현재 활성 관리자 계정 필요")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "존재하지 않는 약관 버전")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "관리자 권한 확인 불가")
+    ResponseEntity<Response<TermDetailResponse>> getTerm(
+        @Parameter(hidden = true) Jwt jwt,
+        @Parameter(description = "조회할 약관 버전 ID", example = "1") Long id
+    );
+
     @Operation(summary = "관리자 약관 버전 등록",
         description = "문서 종류별로 버전을 할당합니다. 즉시 게시하면 같은 종류의 이전 게시본을 만료합니다.",
         security = @SecurityRequirement(name = "bearerAuth"))
@@ -46,6 +62,22 @@ public interface AdminTermsApi {
     ResponseEntity<Response<TermRegistrationResponse>> registerTerms(
         @Parameter(hidden = true) Jwt jwt,
         TermRegistrationRequest request
+    );
+
+    @Operation(summary = "관리자 약관 초안 수정",
+        description = "게시 전 초안의 본문과 시행일을 변경합니다. 약관 버전 ID, 문서 종류와 버전은 유지합니다.",
+        security = @SecurityRequirement(name = "bearerAuth"))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "초안 수정 완료")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "잘못된 수정 요청")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "인증 필요")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "현재 활성 관리자 계정 필요")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "존재하지 않는 약관 버전")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "게시 전 초안이 아닌 버전")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "관리자 권한 확인 불가")
+    ResponseEntity<Response<TermDetailResponse>> updateDraft(
+        @Parameter(hidden = true) Jwt jwt,
+        @Parameter(description = "수정할 약관 버전 ID", example = "1") Long id,
+        TermDraftUpdateRequest request
     );
 
     @Operation(summary = "관리자 약관 초안 게시",

@@ -7,7 +7,9 @@ import com.careely.spring.error.enums.CommonApiErrorCode;
 import com.careely.support.controller.docs.AdminTermsApi;
 import com.careely.support.domain.enums.TermDocumentType;
 import com.careely.support.domain.enums.TermStatus;
+import com.careely.support.dto.request.TermDraftUpdateRequest;
 import com.careely.support.dto.request.TermRegistrationRequest;
+import com.careely.support.dto.response.TermDetailResponse;
 import com.careely.support.dto.response.TermListItemResponse;
 import com.careely.support.dto.response.TermRegistrationResponse;
 import com.careely.support.dto.response.mapper.AdminTermsResponseMapper;
@@ -22,6 +24,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -56,6 +59,20 @@ public class AdminTermsController implements AdminTermsApi {
     }
 
     @Override
+    @GetMapping("/{id}")
+    public ResponseEntity<Response<TermDetailResponse>> getTerm(
+        @AuthenticationPrincipal Jwt jwt,
+        @PathVariable("id") Long id
+    ) {
+        if (id <= 0) {
+            return Response.error(CommonApiErrorCode.INVALID_REQUEST, null);
+        }
+        administrators.requireActiveAdmin(jwt);
+        var response = AdminTermsResponseMapper.toDetailResponse(queries.getTerm(id));
+        return Response.ok("약관 상세를 조회했습니다.", response);
+    }
+
+    @Override
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Response<TermRegistrationResponse>> registerTerms(
         @AuthenticationPrincipal Jwt jwt,
@@ -68,6 +85,21 @@ public class AdminTermsController implements AdminTermsApi {
         var version = registrations.registerTerms(request.documentType(), request.bodyHtml(),
                 request.effectiveDate(), request.publish(), administratorId);
         return Response.create("약관 버전을 등록했습니다.", AdminTermsResponseMapper.toRegistrationResponse(version));
+    }
+
+    @Override
+    @PatchMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Response<TermDetailResponse>> updateDraft(
+        @AuthenticationPrincipal Jwt jwt,
+        @PathVariable("id") Long id,
+        @Valid @RequestBody TermDraftUpdateRequest request
+    ) {
+        if (id <= 0) {
+            return Response.error(CommonApiErrorCode.INVALID_REQUEST, null);
+        }
+        administrators.requireActiveAdmin(jwt);
+        var version = registrations.updateDraft(id, request.bodyHtml(), request.effectiveDate());
+        return Response.update("약관 초안을 수정했습니다.", AdminTermsResponseMapper.toDetailResponse(version));
     }
 
     @Override

@@ -1,6 +1,8 @@
 package com.careely.support.domain;
 
+import com.careely.core.exception.DomainException;
 import com.careely.support.domain.enums.TermDocumentType;
+import com.careely.support.domain.enums.TermError;
 import com.careely.support.domain.enums.TermStatus;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -40,6 +42,7 @@ public class TermVersion {
     private TermStatus status;
 
     private Long createdBy;
+    @Getter
     private Instant createdAt;
     private Instant publishedAt;
     private Instant expiredAt;
@@ -80,20 +83,26 @@ public class TermVersion {
     }
 
     public void requirePublishable() {
-        requireDraft();
+        requireDraft(TermError.PUBLISH_REQUIRES_DRAFT);
         if (bodyHtml.isBlank()) {
-            throw new TermPublicationException(TermPublicationException.Reason.EMPTY_BODY);
+            throw new DomainException(TermError.PUBLISH_REQUIRES_BODY);
         }
     }
 
     public void reviseDraftBody(String bodyHtml) {
-        requireDraft();
+        requireDraft(TermError.EDIT_REQUIRES_DRAFT);
         this.bodyHtml = Objects.requireNonNull(bodyHtml, "bodyHtml");
     }
 
-    private void requireDraft() {
+    public void updateDraft(String bodyHtml, LocalDate effectiveDate) {
+        Objects.requireNonNull(effectiveDate, "effectiveDate");
+        reviseDraftBody(bodyHtml);
+        this.effectiveDate = effectiveDate;
+    }
+
+    private void requireDraft(TermError reason) {
         if (status != TermStatus.DRAFT) {
-            throw new TermPublicationException(TermPublicationException.Reason.NOT_DRAFT);
+            throw new DomainException(reason);
         }
     }
 

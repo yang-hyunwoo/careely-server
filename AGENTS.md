@@ -106,6 +106,15 @@
 
 ## Failure Paths
 
+### Domain Exceptions
+
+- Auth, Member, Support를 포함한 모든 서비스에서 도메인 모델은 업무 규칙을 검증하고, 위반 시 `common-core`의 `DomainException`과 의미가 명확한 서비스별 사유를 사용한다. 도메인에는 HTTP 상태, `ApiErrorCode`, 응답 DTO를 의존시키지 않는다.
+- HTTP로 노출하는 도메인 사유는 서비스가 `common-spring`의 `DomainExceptionMapper` Bean에서 기존 `ApiErrorCode`로 매핑한다. 같은 상태에서 발생해도 외부 오류 계약이 다른 업무 행동은 도메인 사유를 구분한다.
+- 공통 MVC 예외 처리기가 매핑 결과를 `Response`로 변환한다. 매핑되지 않은 도메인 예외는 내부 오류로 처리하며, 사유나 예외 메시지를 그대로 노출하지 않는다.
+- 기존 오류 HTTP 상태, 코드, 메시지, 응답 필드를 유지하고 중요한 도메인 오류는 HTTP 테스트에서 검증한다.
+
+### Failure Handling
+
 - 기능 구현 전 성공 경로와 실제로 발생할 수 있는 실패 조건을 식별한다.
 - 잘못된 입력, 인증·권한 실패, 존재하지 않는 자원, 상태 충돌 및 외부 의존성 실패를 작업 특성에 맞게 검토한다.
 - 각 실패 조건의 검증 위치, 예외, 오류 코드 및 HTTP 상태를 기존 오류 처리 정책에 맞게 정의한다.

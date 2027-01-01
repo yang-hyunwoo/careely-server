@@ -1,6 +1,8 @@
 package com.careely.spring.config;
 
 import com.careely.spring.exception.ApiExceptionHandler;
+import com.careely.spring.exception.DomainExceptionMapper;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
@@ -13,7 +15,7 @@ import org.springframework.context.annotation.Bean;
 public class ApiExceptionAutoConfiguration {
 
     @Bean
-    public ApiExceptionHandler apiExceptionHandler() {
-        return new ApiExceptionHandler();
+    public ApiExceptionHandler apiExceptionHandler(ObjectProvider<DomainExceptionMapper> domainExceptionMappers) {
+        return new ApiExceptionHandler(domainExceptionMappers.orderedStream().toList());
     }
 }

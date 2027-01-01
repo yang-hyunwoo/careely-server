@@ -108,9 +108,10 @@ public enum AuthProviderEnum {
 | 모듈 | 패키지 | 역할 |
 | --- | --- | --- |
 | `common-core` | `trace` | 요청 ID처럼 Java만으로 처리하는 공통 규칙 |
+| `common-core` | `exception` | 도메인 규칙 위반 사유를 전달하는 공통 예외 |
 | `common-spring` | `dto.response` | 공통 응답 본문과 필드 검증 오류 DTO |
 | `common-spring` | `error`, `error.enums` | 공통 오류 코드 계약과 오류 enum |
-| `common-spring` | `exception` | API 예외와 MVC 예외 응답 처리 |
+| `common-spring` | `exception` | API 예외, 서비스별 도메인 예외 매핑 계약과 공통 MVC 오류 응답 처리 |
 | `common-spring` | `security` | MVC 인증·인가 실패 응답 처리와 인증 사용자 ID 인자 해석 |
 | `common-spring` | `html` | 서비스가 지정한 허용 목록에 따른 HTML 정제 |
 | `common-spring` | `config` | 공통 Bean과 자동 설정 등록 |

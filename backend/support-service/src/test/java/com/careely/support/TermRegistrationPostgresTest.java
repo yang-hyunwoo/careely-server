@@ -1,26 +1,36 @@
 package com.careely.support;
 
+import com.careely.core.exception.DomainException;
 import com.careely.spring.exception.ApiException;
 import com.careely.support.domain.TermVersion;
 import com.careely.support.domain.enums.TermDocumentType;
+import com.careely.support.domain.enums.TermError;
 import com.careely.support.domain.enums.TermStatus;
 import com.careely.support.repository.TermVersionRepository;
 import com.careely.support.service.TermRegistrationService;
 import com.careely.support.service.TermQueryService;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** 전용 PostgreSQL DB에서 Flyway와 약관 버전·게시 트랜잭션을 검증한다. */
+/** 실행마다 생성하는 전용 PostgreSQL 스키마에서 약관 트랜잭션을 검증한다. */
 @EnabledIfEnvironmentVariable(named = "SUPPORT_TEST_DB_URL", matches = ".+")
 @SpringBootTest(properties = {
     "spring.datasource.url=${SUPPORT_TEST_DB_URL}",
@@ -31,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TermRegistrationPostgresTest {
 
     private static final LocalDate EFFECTIVE_DATE = LocalDate.of(2027, 1, 1);
+    private static final String TEST_SCHEMA = "support_terms_test_" + UUID.randomUUID().toString().replace("-", "");
 
     @Autowired
     private TermRegistrationService registrations;
@@ -40,6 +51,100 @@ class TermRegistrationPostgresTest {
 
     @Autowired
     private TermVersionRepository versions;
+
+    @Autowired
+    private EntityManager entities;
+
+    @DynamicPropertySource
+    static void configureTestSchema(DynamicPropertyRegistry properties) {
+        properties.add("spring.flyway.schemas", () -> TEST_SCHEMA);
+        properties.add("spring.flyway.default-schema", () -> TEST_SCHEMA);
+        properties.add("spring.jpa.properties.hibernate.default_schema", () -> TEST_SCHEMA);
+    }
+
+    @BeforeEach
+    void clearTermVersions() {
+        versions.deleteAllInBatch();
+    }
+
+    @Test
+    @Transactional
+    void clearingVersionsLeavesSameNamedTableOutsideTestSchemaIntact() {
+        register(TermDocumentType.TERMS, false);
+        entities.createNativeQuery("create temporary table term_versions (id bigint) on commit drop").executeUpdate();
+        entities.createNativeQuery("insert into pg_temp.term_versions (id) values (1)").executeUpdate();
+
+        clearTermVersions();
+
+        assertThat(versions.count()).isZero();
+        assertThat(entities.createNativeQuery("select count(*) from pg_temp.term_versions", Long.class)
+                .getSingleResult()).isEqualTo(1L);
+    }
+
+    @Test
+    void editsOnlyExistingDraftsWithoutAllocatingAnotherVersion() {
+        var draft = register(TermDocumentType.TERMS, false);
+        LocalDate newEffectiveDate = EFFECTIVE_DATE.plusDays(7);
+
+        assertThatThrownBy(() -> registrations.updateDraft(draft.getId(), "<script>ignored()</script>", newEffectiveDate))
+                .isInstanceOfSatisfying(ApiException.class,
+                        error -> assertThat(error.getErrorCode().code()).isEqualTo("INVALID_REQUEST"));
+        assertThat(queries.getTerm(draft.getId()).getBodyHtml()).isEqualTo("<p>약관</p>");
+
+        registrations.updateDraft(draft.getId(), "<p onclick=\"ignored()\">수정</p>", newEffectiveDate);
+        var updated = queries.getTerm(draft.getId());
+        assertThat(updated.getDocumentType()).isEqualTo(draft.getDocumentType());
+        assertThat(updated.getVersion()).isEqualTo("v1.0");
+        assertThat(updated.getEffectiveDate()).isEqualTo(newEffectiveDate);
+        assertThat(updated.getBodyHtml()).isEqualTo("<p>수정</p>");
+        assertThat(updated.getStatus()).isEqualTo(TermStatus.DRAFT);
+        assertThat(queries.listTerms(PageRequest.of(0, 10), null, null, null).getTotalElements()).isEqualTo(1);
+
+        registrations.publishDraft(draft.getId());
+        assertDraftEditConflict(draft.getId());
+        register(TermDocumentType.TERMS, true);
+        assertDraftEditConflict(draft.getId());
+        assertThat(queries.getTerm(draft.getId()).getBodyHtml()).isEqualTo("<p>수정</p>");
+        assertThatThrownBy(() -> registrations.updateDraft(Long.MAX_VALUE, "<p>약관</p>", newEffectiveDate))
+                .isInstanceOfSatisfying(ApiException.class,
+                        error -> assertThat(error.getErrorCode().httpStatus()).isEqualTo(404));
+    }
+
+    @Test
+    void concurrentEditDoesNotChangeBodyAfterPublication() throws Exception {
+        var draft = register(TermDocumentType.TERMS, false);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var publication = executor.submit(() -> {
+                start.await();
+                return registrations.publishDraft(draft.getId());
+            });
+            var edit = executor.submit(() -> {
+                start.await();
+                return registrations.updateDraft(draft.getId(), "<p>수정</p>", EFFECTIVE_DATE.plusDays(1));
+            });
+            start.countDown();
+
+            var published = publication.get(15, TimeUnit.SECONDS);
+            try {
+                var updated = edit.get(15, TimeUnit.SECONDS);
+                assertThat(published.getBodyHtml()).isEqualTo(updated.getBodyHtml());
+                assertThat(published.getEffectiveDate()).isEqualTo(updated.getEffectiveDate());
+            } catch (ExecutionException exception) {
+                assertThat(exception.getCause()).isInstanceOfSatisfying(DomainException.class,
+                        error -> assertThat(error.reason()).isEqualTo(TermError.EDIT_REQUIRES_DRAFT));
+                assertThat(published.getBodyHtml()).isEqualTo("<p>약관</p>");
+            }
+            assertThat(queries.getTerm(draft.getId()).getBodyHtml()).isEqualTo(published.getBodyHtml());
+            assertThat(queries.getTerm(draft.getId()).getStatus()).isEqualTo(TermStatus.PUBLISHED);
+        }
+    }
+
+    private void assertDraftEditConflict(Long id) {
+        assertThatThrownBy(() -> registrations.updateDraft(id, "<p>변경 금지</p>", EFFECTIVE_DATE))
+                .isInstanceOfSatisfying(DomainException.class,
+                        error -> assertThat(error.reason()).isEqualTo(TermError.EDIT_REQUIRES_DRAFT));
+    }
 
     @Test
     void draftsKeepCurrentPublicationAndPublishingExpiresOnlySameDocumentType() {
@@ -70,11 +175,11 @@ class TermRegistrationPostgresTest {
         assertThat(statusOf(privacy)).isEqualTo(TermStatus.PUBLISHED);
 
         assertThatThrownBy(() -> registrations.publishDraft(draft.getId()))
-                .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getErrorCode().httpStatus())
-                        .isEqualTo(409));
+                .isInstanceOfSatisfying(DomainException.class,
+                        error -> assertThat(error.reason()).isEqualTo(TermError.PUBLISH_REQUIRES_DRAFT));
         assertThatThrownBy(() -> registrations.publishDraft(replacement.getId()))
-                .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getErrorCode().httpStatus())
-                        .isEqualTo(409));
+                .isInstanceOfSatisfying(DomainException.class,
+                        error -> assertThat(error.reason()).isEqualTo(TermError.PUBLISH_REQUIRES_DRAFT));
         assertThatThrownBy(() -> registrations.publishDraft(Long.MAX_VALUE))
                 .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getErrorCode().httpStatus())
                         .isEqualTo(404));
@@ -82,8 +187,8 @@ class TermRegistrationPostgresTest {
         TermVersion blankDraft = registrations.registerTerms(TermDocumentType.TERMS, " ", EFFECTIVE_DATE, false, 1L);
         assertThat(blankDraft.getVersion()).isEqualTo("v1.3");
         assertThatThrownBy(() -> registrations.publishDraft(blankDraft.getId()))
-                .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getErrorCode().httpStatus())
-                        .isEqualTo(400));
+                .isInstanceOfSatisfying(DomainException.class,
+                        error -> assertThat(error.reason()).isEqualTo(TermError.PUBLISH_REQUIRES_BODY));
         assertThat(statusOf(draft)).isEqualTo(TermStatus.PUBLISHED);
         assertThat(statusOf(blankDraft)).isEqualTo(TermStatus.DRAFT);
 
@@ -133,18 +238,16 @@ class TermRegistrationPostgresTest {
         var emptyEditorDraft = registrations.registerTerms(type, "<p><br></p>", EFFECTIVE_DATE, false, 1L);
         assertThat(versions.findById(emptyEditorDraft.getId()).orElseThrow().getBodyHtml()).isEmpty();
         assertThatThrownBy(() -> registrations.publishDraft(emptyEditorDraft.getId()))
-                .isInstanceOfSatisfying(ApiException.class, error -> {
-                    assertThat(error.getErrorCode().httpStatus()).isEqualTo(400);
-                    assertThat(error.getErrorCode().code()).isEqualTo("INVALID_REQUEST");
-                });
+                .isInstanceOfSatisfying(DomainException.class,
+                        error -> assertThat(error.reason()).isEqualTo(TermError.PUBLISH_REQUIRES_BODY));
         assertThat(statusOf(emptyEditorDraft)).isEqualTo(TermStatus.DRAFT);
         assertThat(statusOf(published)).isEqualTo(TermStatus.PUBLISHED);
 
         var legacyDraft = versions.save(new TermVersion(type, 6, "<p>&nbsp;</p><script>ignored()</script>",
                 EFFECTIVE_DATE, 1L, Instant.now()));
         assertThatThrownBy(() -> registrations.publishDraft(legacyDraft.getId()))
-                .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.getErrorCode().httpStatus())
-                        .isEqualTo(400));
+                .isInstanceOfSatisfying(DomainException.class,
+                        error -> assertThat(error.reason()).isEqualTo(TermError.PUBLISH_REQUIRES_BODY));
         assertThat(statusOf(legacyDraft)).isEqualTo(TermStatus.DRAFT);
         assertThat(statusOf(published)).isEqualTo(TermStatus.PUBLISHED);
 

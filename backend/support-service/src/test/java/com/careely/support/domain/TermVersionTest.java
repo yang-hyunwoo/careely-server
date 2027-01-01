@@ -1,6 +1,8 @@
 package com.careely.support.domain;
 
+import com.careely.core.exception.DomainException;
 import com.careely.support.domain.enums.TermDocumentType;
+import com.careely.support.domain.enums.TermError;
 import com.careely.support.domain.enums.TermStatus;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -30,8 +32,8 @@ class TermVersionTest {
         var draft = newVersion(" ");
 
         assertThatThrownBy(() -> draft.publish(NOW))
-                .isInstanceOfSatisfying(TermPublicationException.class,
-                        error -> assertThat(error.reason()).isEqualTo(TermPublicationException.Reason.EMPTY_BODY));
+                .isInstanceOfSatisfying(DomainException.class,
+                        error -> assertThat(error.reason()).isEqualTo(TermError.PUBLISH_REQUIRES_BODY));
         assertThat(draft.getStatus()).isEqualTo(TermStatus.DRAFT);
     }
 
@@ -42,14 +44,14 @@ class TermVersionTest {
         assertThatThrownBy(() -> version.expire(NOW)).isInstanceOf(IllegalStateException.class);
         version.publish(NOW);
         assertThat(version.getStatus()).isEqualTo(TermStatus.PUBLISHED);
-        assertThatThrownBy(() -> version.publish(NOW)).isInstanceOf(TermPublicationException.class);
+        assertThatThrownBy(() -> version.publish(NOW)).isInstanceOf(DomainException.class);
         assertThatThrownBy(() -> version.expire(NOW.minusSeconds(1))).isInstanceOf(IllegalStateException.class);
 
         version.expire(NOW);
         assertThat(version.getStatus()).isEqualTo(TermStatus.EXPIRED);
         assertThatThrownBy(() -> version.publish(NOW))
-                .isInstanceOfSatisfying(TermPublicationException.class,
-                        error -> assertThat(error.reason()).isEqualTo(TermPublicationException.Reason.NOT_DRAFT));
+                .isInstanceOfSatisfying(DomainException.class,
+                        error -> assertThat(error.reason()).isEqualTo(TermError.PUBLISH_REQUIRES_DRAFT));
     }
 
     private TermVersion newVersion(String bodyHtml) {
