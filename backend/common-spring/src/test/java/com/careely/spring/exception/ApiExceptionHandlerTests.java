@@ -1,5 +1,6 @@
 package com.careely.spring.exception;
 
+import com.careely.jpa.pagination.PageRequests;
 import com.careely.spring.dto.response.ApiResponse;
 import com.careely.spring.error.enums.CommonApiErrorCode;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -19,6 +20,7 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,6 +33,13 @@ import org.springframework.web.bind.annotation.RestController;
 @SpringBootTest(classes = ApiExceptionHandlerTests.TestApplication.class)
 @AutoConfigureMockMvc(addFilters = false)
 class ApiExceptionHandlerTests {
+
+    @Test
+    void mapsInvalidPageOffsetToBadRequest() throws Exception {
+        mvc.perform(post("/invalid-page"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+    }
 
     private final MockMvc mvc;
 
@@ -143,6 +152,11 @@ class ApiExceptionHandlerTests {
      */
     @RestController
     static class ExampleController {
+
+        @PostMapping("/invalid-page")
+        void invalidPage() {
+            PageRequests.of(Integer.MAX_VALUE, 2, Sort.unsorted());
+        }
 
         @PostMapping("/examples")
         ApiResponse<String> createExample(@Valid @RequestBody ExampleRequest request) {
