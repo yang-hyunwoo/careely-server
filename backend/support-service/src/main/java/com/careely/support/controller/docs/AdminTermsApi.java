@@ -1,8 +1,11 @@
 package com.careely.support.controller.docs;
 
+import com.careely.jpa.dto.response.PageDto;
 import com.careely.spring.dto.response.Response;
+import com.careely.support.domain.enums.TermDocumentType;
+import com.careely.support.domain.enums.TermStatus;
 import com.careely.support.dto.request.TermRegistrationRequest;
-import com.careely.support.dto.response.TermListResponse;
+import com.careely.support.dto.response.TermListItemResponse;
 import com.careely.support.dto.response.TermRegistrationResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -16,17 +19,20 @@ import org.springframework.security.oauth2.jwt.Jwt;
 public interface AdminTermsApi {
 
     @Operation(summary = "관리자 약관 목록 조회",
-        description = "모든 문서 종류의 초안, 게시 중 및 만료 버전을 최신 등록순으로 조회합니다.",
+        description = "검색과 필터를 적용한 약관 버전을 최신 등록순으로 조회합니다.",
         security = @SecurityRequirement(name = "bearerAuth"))
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "목록 조회 완료")
-    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "잘못된 페이지 파라미터")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "잘못된 조회 파라미터")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "인증 필요")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "현재 활성 관리자 계정 필요")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "관리자 권한 확인 불가")
-    ResponseEntity<Response<TermListResponse>> listTerms(
+    ResponseEntity<Response<PageDto<TermListItemResponse>>> listTerms(
         @Parameter(hidden = true) Jwt jwt,
         @Parameter(description = "0부터 시작하는 페이지 번호. 기본값은 0입니다.", example = "0") int page,
-        @Parameter(description = "페이지 크기. 기본값은 20이며 1에서 100까지 허용합니다.", example = "20") int size
+        @Parameter(description = "페이지 크기. 기본값은 20이며 1에서 100까지 허용합니다.", example = "20") int size,
+        @Parameter(description = "화면 문서명 또는 버전의 부분 검색어", example = "v1.1") String keyword,
+        @Parameter(description = "문서 종류 필터", example = "TERMS") TermDocumentType documentType,
+        @Parameter(description = "게시 상태 필터", example = "PUBLISHED") TermStatus status
     );
 
     @Operation(summary = "관리자 약관 버전 등록",

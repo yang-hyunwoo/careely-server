@@ -87,13 +87,32 @@ class TermRegistrationPostgresTest {
         assertThat(statusOf(draft)).isEqualTo(TermStatus.PUBLISHED);
         assertThat(statusOf(blankDraft)).isEqualTo(TermStatus.DRAFT);
 
-        var latest = queries.listTerms(PageRequest.of(0, 2));
+        var latest = queries.listTerms(PageRequest.of(0, 2), null, null, null);
         assertThat(latest.getContent()).extracting(version -> version.getId())
                 .containsExactly(blankDraft.getId(), replacement.getId());
         assertThat(latest.getContent()).extracting(version -> version.getStatus())
                 .containsExactly(TermStatus.DRAFT, TermStatus.EXPIRED);
         assertThat(latest.hasNext()).isTrue();
-        assertThat(queries.listTerms(PageRequest.of(1, 2)).getContent()).hasSize(2);
+        assertThat(queries.listTerms(PageRequest.of(1, 2), null, null, null).getContent()).hasSize(2);
+
+        var expiredTerms = queries.listTerms(PageRequest.of(0, 1), "서비스 이용", TermDocumentType.TERMS,
+                TermStatus.EXPIRED);
+        assertThat(expiredTerms.getContent()).extracting(version -> version.getId())
+                .containsExactly(replacement.getId());
+        assertThat(expiredTerms.getTotalElements()).isEqualTo(2);
+        assertThat(expiredTerms.hasNext()).isTrue();
+        var lastExpired = queries.listTerms(PageRequest.of(1, 1), "서비스 이용", TermDocumentType.TERMS,
+                TermStatus.EXPIRED);
+        assertThat(lastExpired.getContent()).extracting(version -> version.getId())
+                .containsExactly(initial.getId());
+        assertThat(lastExpired.getTotalElements()).isEqualTo(2);
+        assertThat(lastExpired.hasNext()).isFalse();
+
+        var matchedVersion = queries.listTerms(PageRequest.of(0, 1), " V1.1 ", TermDocumentType.TERMS,
+                TermStatus.PUBLISHED);
+        assertThat(matchedVersion.getContent()).extracting(version -> version.getId()).containsExactly(draft.getId());
+        assertThat(matchedVersion.getTotalElements()).isEqualTo(1);
+        assertThat(queries.listTerms(PageRequest.of(0, 20), "v1.%", null, null)).isEmpty();
 
         assertSanitizedPublication(draft);
     }

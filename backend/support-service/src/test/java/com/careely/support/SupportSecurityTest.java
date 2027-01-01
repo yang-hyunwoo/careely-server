@@ -2,8 +2,9 @@ package com.careely.support;
 
 import com.careely.support.domain.TermVersion;
 import com.careely.support.domain.enums.TermDocumentType;
+import com.careely.support.domain.enums.TermStatus;
 import com.careely.support.service.TermRegistrationService;
-import com.careely.support.repository.TermVersionRepository;
+import com.careely.support.repository.TermVersionSearchRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,7 +23,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -74,24 +74,44 @@ class SupportSecurityTest {
     private TermRegistrationService registrations;
 
     @MockitoBean
-    private TermVersionRepository versions;
+    private TermVersionSearchRepository versions;
 
     @Test
     void listsTermsForCurrentAdmin() throws Exception {
         allowCurrentAdmin();
         given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
-        var pageable = PageRequest.of(0, 20, Sort.Direction.DESC, "createdAt", "id");
-        given(versions.findAllProjectedBy(pageable)).willReturn(Page.empty(pageable));
+        var pageable = PageRequest.of(0, 20);
+        given(versions.searchTerms(pageable, null, null, null)).willReturn(Page.empty(pageable));
 
         mvc.perform(get(ADMIN_TERMS_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
                         .header("X-Request-ID", REQUEST_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.httpCode").value(200))
                 .andExpect(jsonPath("$.timestamp").value(endsWith("Z")))
-                .andExpect(jsonPath("$.data.items").isEmpty())
-                .andExpect(jsonPath("$.data.page").value(0))
-                .andExpect(jsonPath("$.data.size").value(20))
+                .andExpect(jsonPath("$.data.content").isEmpty())
+                .andExpect(jsonPath("$.data.pageNumber").value(0))
+                .andExpect(jsonPath("$.data.pageSize").value(20))
+                .andExpect(jsonPath("$.data.totalPages").value(0))
+                .andExpect(jsonPath("$.data.hasNext").value(false))
                 .andExpect(jsonPath("$.data.totalElements").value(0));
+        auth.verify();
+    }
+
+    @Test
+    void passesTermsSearchFiltersToTheQuery() throws Exception {
+        allowCurrentAdmin();
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+        var pageable = PageRequest.of(1, 10);
+        given(versions.searchTerms(pageable, "v1.1", TermDocumentType.TERMS, TermStatus.DRAFT))
+                .willReturn(Page.empty(pageable));
+
+        mvc.perform(get(ADMIN_TERMS_PATH).param("page", "1").param("size", "10")
+                        .param("keyword", "v1.1").param("documentType", "TERMS").param("status", "DRAFT")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .header("X-Request-ID", REQUEST_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pageNumber").value(1))
+                .andExpect(jsonPath("$.data.pageSize").value(10));
         auth.verify();
     }
 
@@ -199,7 +219,7 @@ class SupportSecurityTest {
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['" + ADMIN_TERMS_PATH + "'].get.responses['200'].content.*.schema['$ref']")
-                        .value(hasItem("#/components/schemas/ResponseTermListResponse")))
+                        .value(hasItem("#/components/schemas/ResponsePageDtoTermListItemResponse")))
                 .andExpect(jsonPath("$.paths['" + ADMIN_TERMS_PATH + "'].post.responses['201']").exists())
                 .andExpect(jsonPath("$.paths['" + PUBLISH_DRAFT_PATH + "'].post.responses['200']").exists())
                 .andExpect(jsonPath("$.paths['/api/support/admin/terms']").doesNotExist())
