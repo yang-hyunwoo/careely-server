@@ -24,6 +24,15 @@ spring:
 careely:
   member:
     default-profile-image-id: ${MEMBER_DEFAULT_PROFILE_IMAGE_ID:}
+    jwt:
+      jwk-set-uri: '${AUTH_JWKS_URL:http://localhost:8081/api/auth/.well-known/jwks.json}'
+      issuer: ${AUTH_JWT_ISSUER:careely-auth}
+      audience: ${AUTH_JWT_ACCESS_AUDIENCE:careely-api}
+springdoc:
+  api-docs:
+    enabled: false
+scalar:
+  enabled: false
 server:
   port: ${SERVER_PORT:8082}
 management:

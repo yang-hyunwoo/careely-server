@@ -22,16 +22,21 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.kafka.test.utils.KafkaTestUtils;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -41,18 +46,31 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.mockito.Mockito.reset;
 
 /**
  * Kafka 수신부터 PostgreSQL의 이벤트 및 프로필 중복 방지와 트랜잭션까지 검증한다.
  */
 @SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.NONE,
+    webEnvironment = SpringBootTest.WebEnvironment.MOCK,
     properties = "careely.member.default-profile-image-id=42"
 )
+@AutoConfigureMockMvc
 @EmbeddedKafka(partitions = 1, topics = {MEMBER_PROFILE_CREATION_REQUESTED, MEMBER_PROFILE_CREATION_REQUESTED + ".DLT"})
 @DirtiesContext
 class MemberProfileCreationIntegrationTest {
+
+    private static final String READINESS = "/api/members/me/profile-readiness";
+
+    @Autowired
+    private MockMvc mvc;
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
 
     private static final String CONSUMER_GROUP = "member-profile-creation";
     private static final TopicPartition SOURCE = new TopicPartition(MEMBER_PROFILE_CREATION_REQUESTED, 0);
@@ -99,6 +117,35 @@ class MemberProfileCreationIntegrationTest {
     @AfterAll
     static void stopPostgres() {
         POSTGRES.stop();
+    }
+
+    @Test
+    void reportsPendingUntilTheProfileEventIsConsumed() throws Exception {
+        long userId = 710;
+        mockAccessToken("member-access", userId, "USER");
+        mvc.perform(get(READINESS).header("Authorization", "Bearer member-access"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.ready").value(false));
+
+        send(711, userId, 1);
+        await().atMost(15, TimeUnit.SECONDS).untilAsserted(() ->
+            mvc.perform(get(READINESS).header("Authorization", "Bearer member-access"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.ready").value(true)));
+    }
+
+    @Test
+    void reportsReadyForAdminWithoutAProfileAndRejectsAnonymousRequests() throws Exception {
+        mockAccessToken("admin-access", 720, "ADMIN");
+        mvc.perform(get(READINESS).header("Authorization", "Bearer admin-access"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.ready").value(true));
+        mvc.perform(get(READINESS)).andExpect(status().isUnauthorized());
+    }
+
+    private void mockAccessToken(String token, long userId, String role) {
+        when(jwtDecoder.decode(token)).thenReturn(Jwt.withTokenValue(token)
+            .header("alg", "RS256")
+            .subject(Long.toString(userId))
+            .claim("role", role)
+            .build());
     }
 
     @Test
