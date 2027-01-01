@@ -7,5 +7,6 @@ public enum ConsentType {
     AGE_14_CONFIRMATION,
     TERMS,
     PRIVACY,
+    PRIVACY_COLLECTION_CONSENT,
     MARKETING
 }

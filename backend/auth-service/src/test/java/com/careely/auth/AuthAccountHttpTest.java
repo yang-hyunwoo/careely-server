@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 import com.careely.auth.domain.AuthRefreshSession;
 import com.careely.auth.domain.MemberProfileCreationRequested;
 import com.careely.auth.domain.enums.AccountStatus;
+import com.careely.auth.domain.enums.ConsentType;
 import com.careely.auth.repository.AuthAccountRepository;
 import com.careely.auth.repository.AuthRefreshSessionRepository;
 import com.careely.auth.repository.MemberProfileOutboxRepository;
@@ -22,12 +23,15 @@ import com.careely.auth.service.AuthErrorCode;
 import com.careely.auth.service.LoginAttemptLimiter;
 import com.careely.auth.service.LoginRateLimitExceededException;
 import com.careely.auth.service.MemberProfileOutboxPublisher;
+import com.careely.auth.service.PublishedConsentDocuments;
+import com.careely.auth.service.PublishedConsentDocuments.Document;
 import com.careely.auth.token.AuthRole;
 import com.careely.auth.token.JwtTokenService;
 import com.careely.spring.exception.ApiException;
 import com.nimbusds.jwt.SignedJWT;
 import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -78,8 +82,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(properties = {
     "careely.auth.consent.age-confirmation-version=v1",
-    "careely.auth.consent.terms-version=v1",
-    "careely.auth.consent.privacy-version=v1",
     "careely.auth.internal-service-token=auth-internal-token-test-value-0001"
 })
 @ActiveProfiles("test")
@@ -128,6 +130,17 @@ class AuthAccountHttpTest {
     @MockitoBean
     private LoginAttemptLimiter loginAttempts;
 
+    @MockitoBean
+    private PublishedConsentDocuments publishedDocuments;
+
+    @BeforeEach
+    void configurePublishedDocuments() {
+        when(publishedDocuments.getPublishedDocuments()).thenReturn(List.of(
+                new Document(ConsentType.TERMS, "v1", "이용약관"),
+                new Document(ConsentType.PRIVACY, "v1", "개인정보처리방침"),
+                new Document(ConsentType.PRIVACY_COLLECTION_CONSENT, "v1", "개인정보 수집·이용 동의")));
+    }
+
     @DynamicPropertySource
     static void jwtKeys(DynamicPropertyRegistry registry) {
         AuthJwtIntegrationTest.jwtKeys(registry);
@@ -141,7 +154,7 @@ class AuthAccountHttpTest {
         assertThat(account.id()).isEqualTo(accountId);
         assertThat(passwords.matches(PASSWORD, account.passwordHash())).isTrue();
         assertThat(account.passwordHash()).startsWith("$argon2id$v=19$m=19456,t=2,p=1$");
-        assertThat(consents.findAll()).filteredOn("userId", accountId).hasSize(4);
+        assertThat(consents.findAll()).filteredOn("userId", accountId).hasSize(5);
 
         var event = outbox.findAll().stream()
                 .filter(request -> Long.toString(accountId).equals(request.partitionKey()))
@@ -202,10 +215,62 @@ class AuthAccountHttpTest {
         mvc.perform(post("/api/auth/v1/register").contentType(MediaType.APPLICATION_JSON)
                         .content(registration("invalid-consent@example.com").replace(
                                 "\"PRIVACY\", \"documentVersion\":\"v1\"", "\"PRIVACY\", \"documentVersion\":\"old\"")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errCode").value("INVALID_REGISTRATION"));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errCode").value("CONSENT_VERSION_CHANGED"));
 
         assertThat(accounts.existsByEmail("invalid-consent@example.com")).isFalse();
+    }
+
+    @Test
+    void displaysUpdatedConsentAndRequiresSubmittingItsVersion() throws Exception {
+        mvc.perform(get("/api/auth/v1/registration-consents"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data[3].version").value("v1"));
+
+        when(publishedDocuments.getPublishedDocuments()).thenReturn(List.of(
+                new Document(ConsentType.TERMS, "v1", "이용약관"),
+                new Document(ConsentType.PRIVACY, "v1", "개인정보처리방침"),
+                new Document(ConsentType.PRIVACY_COLLECTION_CONSENT, "v2", "변경된 개인정보 수집·이용 동의")));
+        String email = "updated-consent@example.com";
+        mvc.perform(post("/api/auth/v1/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(registration(email)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errCode").value("CONSENT_VERSION_CHANGED"));
+        assertThat(accounts.existsByEmail(email)).isFalse();
+
+        mvc.perform(get("/api/auth/v1/registration-consents"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[3].version").value("v2"))
+                .andExpect(jsonPath("$.data[3].body").value("변경된 개인정보 수집·이용 동의"));
+
+        var accepted = mvc.perform(post("/api/auth/v1/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(registration(email).replace(
+                                "\"PRIVACY_COLLECTION_CONSENT\", \"documentVersion\":\"v1\"",
+                                "\"PRIVACY_COLLECTION_CONSENT\", \"documentVersion\":\"v2\"")))
+                .andExpect(status().isAccepted()).andReturn();
+        long accountId = json.readTree(accepted.getResponse().getContentAsByteArray())
+                .path("data").path("accountId").asLong();
+        assertThat(consents.findAll()).filteredOn("userId", accountId)
+                .filteredOn("consentType", ConsentType.PRIVACY_COLLECTION_CONSENT)
+                .extracting("documentVersion").containsExactly("v2");
+    }
+
+    @Test
+    void doesNotRegisterWhenSupportCannotProvideEveryPublishedDocument() throws Exception {
+        when(publishedDocuments.getPublishedDocuments())
+                .thenThrow(new ApiException(AuthErrorCode.CONSENT_POLICY_UNAVAILABLE));
+
+        mvc.perform(get("/api/auth/v1/registration-consents"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.errCode").value("CONSENT_POLICY_UNAVAILABLE"));
+
+        String email = "support-unavailable@example.com";
+        mvc.perform(post("/api/auth/v1/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(registration(email)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.errCode").value("CONSENT_POLICY_UNAVAILABLE"));
+        assertThat(accounts.existsByEmail(email)).isFalse();
     }
 
     @Test
@@ -782,6 +847,7 @@ class AuthAccountHttpTest {
                     {"type":"AGE_14_CONFIRMATION", "documentVersion":"v1", "agreed":true},
                     {"type":"TERMS", "documentVersion":"v1", "agreed":true},
                     {"type":"PRIVACY", "documentVersion":"v1", "agreed":true},
+                    {"type":"PRIVACY_COLLECTION_CONSENT", "documentVersion":"v1", "agreed":true},
                     {"type":"MARKETING", "documentVersion":"v1", "agreed":false}
                   ]
                 }

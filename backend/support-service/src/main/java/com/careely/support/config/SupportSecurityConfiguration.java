@@ -38,7 +38,8 @@ public class SupportSecurityConfiguration {
                 .requestCache(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(requests -> {
                     requests.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                            .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/actuator/health",
+                                    "/api/support/v1/terms/{documentType}").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/support/v1/admin/terms",
                                     "/api/support/v1/admin/terms/{id}").hasRole("ADMIN")
                             .requestMatchers(HttpMethod.PATCH, "/api/support/v1/admin/terms/{id}").hasRole("ADMIN")

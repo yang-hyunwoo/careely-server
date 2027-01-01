@@ -90,7 +90,7 @@ Mermaid는 개념 관계를 보여준다. 서비스 경계를 넘는 관계는 �
 |---|---|---|
 | id | BIGINT | PK |
 | user_id | BIGINT | FK → users.id |
-| consent_type | VARCHAR(40) | AGE_14_CONFIRMATION, TERMS, PRIVACY, MARKETING. 연령 확인은 자기 확인이며 생년월일은 받지 않음 |
+| consent_type | VARCHAR(40) | AGE_14_CONFIRMATION, TERMS, PRIVACY, PRIVACY_COLLECTION_CONSENT, MARKETING. 연령 확인은 자기 확인이며 생년월일은 받지 않음 |
 | document_version | VARCHAR(30) | 동의한 문서 버전 |
 | agreed | BOOLEAN | NOT NULL |
 | recorded_at | TIMESTAMPTZ | NOT NULL |

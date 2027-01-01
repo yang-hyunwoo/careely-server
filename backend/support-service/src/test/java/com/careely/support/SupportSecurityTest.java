@@ -69,6 +69,7 @@ class SupportSecurityTest {
     private static final String REQUEST_ID = "terms-admin-123";
     private static final String INTERNAL_TOKEN = "support-internal-token-test-value-001";
     private static final String ADMIN_TERMS_PATH = "/api/support/v1/admin/terms";
+    private static final String PUBLIC_TERMS_PATH = "/api/support/v1/terms/{documentType}";
     private static final String TERM_DETAIL_PATH = ADMIN_TERMS_PATH + "/{id}";
     private static final String PUBLISH_DRAFT_PATH = ADMIN_TERMS_PATH + "/{id}/publish";
 
@@ -86,6 +87,34 @@ class SupportSecurityTest {
 
     @MockitoBean
     private TermVersionRepository termVersions;
+
+    @ParameterizedTest
+    @EnumSource(TermDocumentType.class)
+    void anonymouslyReadsPublishedTermsWithSanitizedBody(TermDocumentType type) throws Exception {
+        var term = new TermVersion(type, 10, "<p onclick=\"ignored()\">약관</p><script>ignored()</script>",
+                LocalDate.of(2027, 1, 1), 1L, Instant.now());
+        term.publish(Instant.now());
+        given(termVersions.findByDocumentTypeAndStatus(type, TermStatus.PUBLISHED)).willReturn(Optional.of(term));
+
+        mvc.perform(get(PUBLIC_TERMS_PATH, type))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.documentType").value(type.name()))
+                .andExpect(jsonPath("$.data.version").value("v1.10"))
+                .andExpect(jsonPath("$.data.effectiveDate").value("2027-01-01"))
+                .andExpect(jsonPath("$.data.bodyHtml").value("<p>약관</p>"))
+                .andExpect(jsonPath("$.data.id").doesNotExist());
+        auth.verify();
+    }
+
+    @Test
+    void returnsNotFoundWhenPublicTermsAreNotPublished() throws Exception {
+        mvc.perform(get(PUBLIC_TERMS_PATH, TermDocumentType.TERMS))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errCode").value("NOT_FOUND"));
+        mvc.perform(get(PUBLIC_TERMS_PATH, "INVALID"))
+                .andExpect(status().isBadRequest());
+        auth.verify();
+    }
 
     @Test
     void updatesDraftUsingExistingIdAndReturnsDetail() throws Exception {

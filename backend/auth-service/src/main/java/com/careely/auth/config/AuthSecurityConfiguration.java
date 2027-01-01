@@ -68,7 +68,8 @@ public class AuthSecurityConfiguration {
                 .authorizeHttpRequests(requests -> {
                     requests.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                             .requestMatchers(HttpMethod.GET, JWKS_PATH, "/actuator/health").permitAll()
-                            .requestMatchers(HttpMethod.GET, "/api/auth/v1/csrf").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/api/auth/v1/csrf",
+                                    "/api/auth/v1/registration-consents").permitAll()
                             .requestMatchers(HttpMethod.POST, "/api/auth/v1/register", "/api/auth/v1/app/login",
                                     "/api/auth/v1/web/login",
                                     "/api/auth/v1/app/refresh", "/api/auth/v1/web/refresh").permitAll();

@@ -1,4 +1,8 @@
 spring:
+  flyway:
+    placeholders:
+      # H2 assigns this name to the unnamed consent_type constraint from V2.
+      userConsentTypeConstraint: CONSTRAINT_237
   datasource:
     url: jdbc:h2:mem:${random.uuid};MODE=PostgreSQL;DB_CLOSE_DELAY=-1
     username: sa

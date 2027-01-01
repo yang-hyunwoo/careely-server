@@ -14,7 +14,7 @@ import jakarta.validation.constraints.Size;
 public record ConsentRequest(
         @NotNull
         @Schema(description = "동의 유형", allowableValues = {
-                "AGE_14_CONFIRMATION", "TERMS", "PRIVACY", "MARKETING"
+                "AGE_14_CONFIRMATION", "TERMS", "PRIVACY", "PRIVACY_COLLECTION_CONSENT", "MARKETING"
         }, requiredMode = Schema.RequiredMode.REQUIRED)
         ConsentType type,
         @NotBlank

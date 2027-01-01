@@ -37,9 +37,9 @@ public record RegisterRequest(
                 accessMode = Schema.AccessMode.WRITE_ONLY, requiredMode = Schema.RequiredMode.REQUIRED)
         String passwordConfirmation,
         @NotEmpty
-        @Size(max = 4)
-        @ArraySchema(maxItems = 4, arraySchema = @Schema(
-                description = "연령 확인·이용약관·개인정보 필수, 마케팅 선택",
+        @Size(max = 5)
+        @ArraySchema(maxItems = 5, arraySchema = @Schema(
+                description = "연령 확인·이용약관·개인정보처리방침·개인정보 수집 및 이용 동의 필수, 마케팅 선택",
                 requiredMode = Schema.RequiredMode.REQUIRED))
         List<@NotNull @Valid ConsentRequest> consents
 ) {
