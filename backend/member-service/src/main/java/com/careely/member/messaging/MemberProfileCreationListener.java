@@ -33,7 +33,8 @@ public class MemberProfileCreationListener {
     ) {
         JsonNode event = jsonMapper.readTree(payload);
         JsonNode version = event.path("schema_version");
-        if (!version.isIntegralNumber() || !version.canConvertToInt() || version.intValue() != 1) {
+        if (!version.isIntegralNumber() || !version.canConvertToInt()
+            || (version.intValue() != 1 && version.intValue() != 2)) {
             throw new IllegalArgumentException("지원하지 않는 회원 프로필 생성 이벤트 버전입니다.");
         }
 
@@ -47,19 +48,15 @@ public class MemberProfileCreationListener {
         } catch (DateTimeParseException exception) {
             throw new IllegalArgumentException("회원 프로필 생성 이벤트의 occurred_at 형식이 잘못됐습니다.", exception);
         }
-        profiles.createProfile(eventId, userId, readNickname(event));
+        profiles.createProfile(eventId, userId, readNickname(event, version.intValue()));
     }
 
-    private String readNickname(JsonNode event) {
+    private String readNickname(JsonNode event, int schemaVersion) {
         JsonNode nickname = event.path("nickname");
-        if (nickname.isMissingNode()) {
+        if (schemaVersion == 1 && nickname.isMissingNode()) {
             return null;
         }
-        String value = readText(event, "nickname");
-        if (value.length() < 2 || value.length() > 20) {
-            throw new IllegalArgumentException("회원 프로필 닉네임은 2~20자여야 합니다.");
-        }
-        return value;
+        return readText(event, "nickname");
     }
 
     private long readPositiveId(JsonNode event, String field) {

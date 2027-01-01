@@ -21,8 +21,8 @@ public interface MemberProfileCreationRepository extends Repository<MemberProfil
     @Modifying
     @Query(value = """
             INSERT INTO member_profiles (user_id, nickname, profile_image_id, account_status, created_at, updated_at)
-            VALUES (:userId, :nickname, :profileImageId, 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            VALUES (:userId, :nickname, :profileImageId, :accountStatus, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
             ON CONFLICT (user_id) DO NOTHING
             """, nativeQuery = true)
-    void insertProfileIfAbsent(long userId, String nickname, Long profileImageId);
+    void insertProfileIfAbsent(long userId, String nickname, Long profileImageId, String accountStatus);
 }
