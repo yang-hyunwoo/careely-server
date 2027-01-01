@@ -15,6 +15,17 @@ class TermVersionTest {
     private static final Instant NOW = Instant.parse("2027-01-01T00:00:00Z");
 
     @Test
+    void draftCannotBePublishedWithoutPublicationTime() {
+        var draft = newVersion("<p>약관</p>");
+
+        assertThatThrownBy(() -> draft.publish(null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("publishedAt");
+        assertThat(draft.getStatus()).isEqualTo(TermStatus.DRAFT);
+        assertThat(draft).extracting("publishedAt").isNull();
+    }
+
+    @Test
     void blankDraftCannotBePublished() {
         var draft = newVersion(" ");
 
