@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Objects;
 import lombok.Getter;
 
 /** 약관 본문과 한 버전의 게시 이력을 보존한다. */
@@ -63,17 +64,27 @@ public class TermVersion {
     }
 
     public void publish(Instant publishedAt) {
+        Objects.requireNonNull(publishedAt, "publishedAt");
+        requirePublishable();
         this.status = TermStatus.PUBLISHED;
         this.publishedAt = publishedAt;
     }
 
     public void expire(Instant expiredAt) {
+        if (status != TermStatus.PUBLISHED || expiredAt.isBefore(publishedAt)) {
+            throw new IllegalStateException("Only a published version can expire at or after its publication time");
+        }
         this.status = TermStatus.EXPIRED;
         this.expiredAt = expiredAt;
     }
 
-    public boolean hasBody() {
-        return !bodyHtml.isBlank();
+    public void requirePublishable() {
+        if (status != TermStatus.DRAFT) {
+            throw new TermPublicationException(TermPublicationException.Reason.NOT_DRAFT);
+        }
+        if (bodyHtml.isBlank()) {
+            throw new TermPublicationException(TermPublicationException.Reason.EMPTY_BODY);
+        }
     }
 
     public String getVersion() {
