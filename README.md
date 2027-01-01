@@ -135,3 +135,29 @@ Auth에서 `AUTH_JWT_ISSUER` 또는 `AUTH_JWT_ACCESS_AUDIENCE`를 변경했다�
 개발 환경에서 `SUPPORT_OPENAPI_ENABLED=true`를 지정하면 `/v3/api-docs`와 `/scalar`를 확인할 수 있습니다.
 PostgreSQL 통합 테스트를 실행하려면 빈 테스트 DB의 `SUPPORT_TEST_DB_URL`, `SUPPORT_TEST_DB_USERNAME`과
 필요 시 `SUPPORT_TEST_DB_PASSWORD`를 설정하고 `:support-service:test`를 실행합니다.
+
+**Support 이미지 저장소**
+
+로컬에서는 `.env.example`의 `SUPPORT_R2_*`를 `.env`에 추가하고 dev 버킷과 dev R2 자격 증명을 사용합니다.
+운영에서는 같은 키를 배포 설정에 주입하고 `careely-public-prod`, `careely-private-prod` 및 prod R2 자격 증명을
+사용합니다. `SUPPORT_R2_ENDPOINT`에는 계정의 HTTPS S3 API 엔드포인트를 지정합니다. 액세스 키와 시크릿은 환경별
+비밀 설정에 보관하고 토큰 범위는 해당 환경의 두 버킷으로 지정합니다. Support가 R2에서 읽어 응답하므로 버킷의
+`r2.dev` 주소나 커스텀 도메인을 활성화할 필요가 없습니다.
+
+- `POST /api/support/v1/admin/images`는 활성 관리자에게만 허용합니다. multipart의 `files` 파트에 JPEG, PNG, WebP를
+  1~5개 전달합니다. 파일당 최대 5MiB, 최대 1,600만 픽셀입니다. `visibility` 쿼리는 생략 시 `PRIVATE`이며
+  공개할 이미지는 `PUBLIC`으로 지정합니다.
+- 성공 응답은 201이며 `data`는 입력 순서의 배열입니다. 각 항목에 `id`, `visibility`, `contentType`,
+  `byteSize`, `url` 및 같은 요청의 파일을 묶는 `groupId`를 반환합니다. Flyway는 공통 첨부파일 메타데이터를
+  저장하는 `file_groups`와 `file_details`를 생성합니다. 이미지 허용 타입은 `application.yml`의
+  `careely.support.images.allowed-content-types`에서 설정합니다.
+- `GET /api/support/v1/admin/images/{id}/url`은 활성 관리자에게 비공개 이미지의 R2 조회용 서명 URL과
+  `expiresAt`을 반환합니다. 기본 유효 시간은 10분이며 `SUPPORT_IMAGE_PRIVATE_URL_TTL_MINUTES`로 설정합니다.
+  화면에서 만료되면 발급 API를 다시 호출합니다. `GET /api/support/v1/images/{id}`는 공개 이미지에만 인증 없이
+  접근할 수 있습니다.
+
+관리자 에디터에서는 업로드 응답의 이미지 ID로 비공개 이미지 미리보기 URL을 발급받을 수 있습니다.
+
+R2에 쓰기 전에 Flyway V4.1의 `image_cleanup_tasks`에 정리 예약을 저장합니다.
+파일 메타데이터가 저장되면 같은 트랜잭션에서 예약을 해제합니다. 실패한 업로드의 R2 객체는 즉시 정리하며,
+삭제에 실패한 객체는 남은 예약으로 다시 삭제합니다.
