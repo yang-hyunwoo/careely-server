@@ -115,4 +115,18 @@ public class AdminTermsController implements AdminTermsApi {
         var version = registrations.publishDraft(id);
         return Response.update("약관 초안을 게시했습니다.", AdminTermsResponseMapper.toRegistrationResponse(version));
     }
+
+    @Override
+    @PostMapping("/{id}/discard")
+    public ResponseEntity<Response<TermRegistrationResponse>> discardDraft(
+        @AuthenticationPrincipal Jwt jwt,
+        @PathVariable("id") Long id
+    ) {
+        if (id <= 0) {
+            return Response.error(CommonApiErrorCode.INVALID_REQUEST, null);
+        }
+        administrators.requireActiveAdmin(jwt);
+        var version = registrations.discardDraft(id);
+        return Response.update("약관 초안을 폐기했습니다.", AdminTermsResponseMapper.toRegistrationResponse(version));
+    }
 }

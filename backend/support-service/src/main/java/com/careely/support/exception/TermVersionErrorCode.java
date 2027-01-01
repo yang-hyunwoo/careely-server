@@ -6,7 +6,8 @@ import com.careely.spring.error.ApiErrorCode;
 enum TermVersionErrorCode implements ApiErrorCode {
 
     TERM_VERSION_NOT_DRAFT("게시 전 초안만 게시할 수 있습니다."),
-    TERM_DRAFT_EDIT_CONFLICT("게시 전 초안만 수정할 수 있습니다.");
+    TERM_DRAFT_EDIT_CONFLICT("게시 전 초안만 수정할 수 있습니다."),
+    TERM_DRAFT_DISCARD_CONFLICT("게시 전 초안만 폐기할 수 있습니다.");
 
     private final String message;
 

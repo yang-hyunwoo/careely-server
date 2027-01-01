@@ -21,6 +21,8 @@ import lombok.Getter;
 @Table(name = "term_versions")
 public class TermVersion {
 
+    public static final int VERSIONS_PER_MAJOR = 10;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Getter
@@ -34,6 +36,7 @@ public class TermVersion {
     private long versionNumber;
     @Getter
     private String bodyHtml;
+
     @Getter
     private LocalDate effectiveDate;
 
@@ -89,6 +92,11 @@ public class TermVersion {
         }
     }
 
+    public void discard() {
+        requireDraft(TermError.DISCARD_REQUIRES_DRAFT);
+        this.status = TermStatus.DISCARDED;
+    }
+
     public void reviseDraftBody(String bodyHtml) {
         requireDraft(TermError.EDIT_REQUIRES_DRAFT);
         this.bodyHtml = Objects.requireNonNull(bodyHtml, "bodyHtml");
@@ -111,6 +119,8 @@ public class TermVersion {
     }
 
     public static String formatVersion(long versionNumber) {
-        return "v1." + versionNumber;
+        long major = versionNumber / VERSIONS_PER_MAJOR + 1;
+        long minor = versionNumber % VERSIONS_PER_MAJOR;
+        return "v" + major + "." + minor;
     }
 }

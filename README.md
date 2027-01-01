@@ -124,13 +124,21 @@ Auth에서 `AUTH_JWT_ISSUER` 또는 `AUTH_JWT_ACCESS_AUDIENCE`를 변경했다�
 
 관리자 Access JWT로 `POST /api/support/v1/admin/terms`를 호출해 새 버전을 등록합니다.
 요청은 `documentType`(`TERMS`, `PRIVACY_POLICY`, `PRIVACY_COLLECTION_CONSENT`), `bodyHtml`,
-`effectiveDate`(`YYYY-MM-DD`), `publish`를 받습니다. 버전은 문서 종류마다 `v1.0`, `v1.1` 순으로 부여합니다.
+`effectiveDate`(`YYYY-MM-DD`), `publish`를 받습니다. 버전은 문서 종류마다 `v1.0`부터 시작해
+`v1.9` 다음에는 `v2.0`으로 올라갑니다.
 `publish=false`는 `DRAFT`를 저장합니다. `publish=true`는 즉시 `PUBLISHED`로 등록하고
 같은 종류의 기존 게시본을 `EXPIRED`로 변경합니다. 시행일은 문서에 표시하는 날짜입니다.
 
 저장한 초안은 관리자 Access JWT로 `POST /api/support/v1/admin/terms/{id}/publish`를 호출해 게시합니다.
 요청 본문은 필요 없으며, `id`는 등록 응답의 약관 버전 ID입니다. 초안의 버전과 시행일을 유지하고
 같은 문서 종류의 기존 게시본을 만료합니다. 이미 게시했거나 만료된 버전은 `409`를 반환합니다.
+
+활성 관리자는 `POST /api/support/v1/admin/terms/{id}/discard`로 초안을 폐기할 수 있습니다.
+본문 없이 호출하며, 응답은 기존 ID·버전과 `DISCARDED` 상태를 반환합니다. 게시 중·만료·이미 폐기된
+버전은 `409 TERM_DRAFT_DISCARD_CONFLICT`를 반환합니다. 폐기한 버전 번호는 재사용하지 않으며
+관리자 목록에서 `status=DISCARDED`로 조회할 수 있습니다. 상태를 생략한 목록과 검색에서는 폐기본을 제외합니다.
+
+약관의 문단과 제목은 `data-align`의 `center`, `right`, `justify`를 지원합니다. 왼쪽 정렬은 속성을 생략합니다.
 
 개발 환경에서 `SUPPORT_OPENAPI_ENABLED=true`를 지정하면 `/v3/api-docs`와 `/scalar`를 확인할 수 있습니다.
 PostgreSQL 통합 테스트를 실행하려면 빈 테스트 DB의 `SUPPORT_TEST_DB_URL`, `SUPPORT_TEST_DB_USERNAME`과

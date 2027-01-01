@@ -4,5 +4,6 @@ package com.careely.support.domain.enums;
 public enum TermStatus {
     DRAFT,
     PUBLISHED,
-    EXPIRED
+    EXPIRED,
+    DISCARDED
 }

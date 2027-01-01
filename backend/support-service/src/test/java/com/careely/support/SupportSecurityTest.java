@@ -72,6 +72,7 @@ class SupportSecurityTest {
     private static final String PUBLIC_TERMS_PATH = "/api/support/v1/terms/{documentType}";
     private static final String TERM_DETAIL_PATH = ADMIN_TERMS_PATH + "/{id}";
     private static final String PUBLISH_DRAFT_PATH = ADMIN_TERMS_PATH + "/{id}/publish";
+    private static final String DISCARD_DRAFT_PATH = ADMIN_TERMS_PATH + "/{id}/discard";
 
     @Autowired
     private MockMvc mvc;
@@ -99,7 +100,7 @@ class SupportSecurityTest {
         mvc.perform(get(PUBLIC_TERMS_PATH, type))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.documentType").value(type.name()))
-                .andExpect(jsonPath("$.data.version").value("v1.10"))
+                .andExpect(jsonPath("$.data.version").value("v2.0"))
                 .andExpect(jsonPath("$.data.effectiveDate").value("2027-01-01"))
                 .andExpect(jsonPath("$.data.bodyHtml").value("<p>약관</p>"))
                 .andExpect(jsonPath("$.data.id").doesNotExist());
@@ -164,7 +165,9 @@ class SupportSecurityTest {
                 "<p onclick=\"ignored()\"><strong>약관</strong></p><script>ignored()</script>",
                 LocalDate.of(2027, 2, 1), 1L, createdAt);
         ReflectionTestUtils.setField(term, "id", 42L);
-        if (termStatus != TermStatus.DRAFT) {
+        if (termStatus == TermStatus.DISCARDED) {
+            term.discard();
+        } else if (termStatus != TermStatus.DRAFT) {
             term.publish(createdAt);
         }
         if (termStatus == TermStatus.EXPIRED) {
@@ -407,6 +410,7 @@ class SupportSecurityTest {
                 .andExpect(jsonPath("$.paths['" + TERM_DETAIL_PATH + "'].get.responses['404']").exists())
                 .andExpect(jsonPath("$.paths['" + TERM_DETAIL_PATH + "'].patch.responses['409']").exists())
                 .andExpect(jsonPath("$.paths['" + PUBLISH_DRAFT_PATH + "'].post.responses['200']").exists())
+                .andExpect(jsonPath("$.paths['" + DISCARD_DRAFT_PATH + "'].post.responses['409']").exists())
                 .andExpect(jsonPath("$.paths['/api/support/admin/terms']").doesNotExist())
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
     }
@@ -464,12 +468,12 @@ class SupportSecurityTest {
 
     @Test
     void rejectsStaleAdministratorTokenAfterRoleRemoval() throws Exception {
-        rejectBothWrites("role-revoked-token");
+        rejectWrites("role-revoked-token");
     }
 
     @Test
     void rejectsStaleAdministratorTokenAfterAccountSuspension() throws Exception {
-        rejectBothWrites("suspended-account-token");
+        rejectWrites("suspended-account-token");
     }
 
     @Test
@@ -485,9 +489,43 @@ class SupportSecurityTest {
         verifyNoInteractions(registrations);
     }
 
-    private void rejectBothWrites(String token) throws Exception {
+    @Test
+    void discardsDraftWithSameVersionAndReportsConflicts() throws Exception {
+        allowCurrentAdmin();
+        allowCurrentAdmin();
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+        var term = new TermVersion(TermDocumentType.TERMS, 10, "", LocalDate.of(2027, 1, 1), 1L, Instant.now());
+        ReflectionTestUtils.setField(term, "id", 42L);
+        term.discard();
+        given(registrations.discardDraft(42L)).willReturn(term)
+                .willThrow(new DomainException(TermError.DISCARD_REQUIRES_DRAFT));
+
+        mvc.perform(post(DISCARD_DRAFT_PATH, 42).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .header("X-Request-ID", REQUEST_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(42))
+                .andExpect(jsonPath("$.data.version").value("v2.0"))
+                .andExpect(jsonPath("$.data.status").value("DISCARDED"));
+        mvc.perform(post(DISCARD_DRAFT_PATH, 42).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .header("X-Request-ID", REQUEST_ID))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errCode").value("TERM_DRAFT_DISCARD_CONFLICT"));
+        auth.verify();
+    }
+
+    @Test
+    void requiresAdminToDiscardDraft() throws Exception {
+        given(jwtDecoder.decode("user-token")).willReturn(accessJwt("user-token", "USER"));
+
+        mvc.perform(post(DISCARD_DRAFT_PATH, 42)).andExpect(status().isUnauthorized());
+        mvc.perform(post(DISCARD_DRAFT_PATH, 42).header(HttpHeaders.AUTHORIZATION, "Bearer user-token"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(registrations);
+    }
+
+    private void rejectWrites(String token) throws Exception {
         given(jwtDecoder.decode(token)).willReturn(accessJwt(token, "ADMIN"));
-        auth.expect(ExpectedCount.twice(), requestTo("http://auth.test/internal/auth/admin-access"))
+        auth.expect(ExpectedCount.times(3), requestTo("http://auth.test/internal/auth/admin-access"))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
 
@@ -501,6 +539,9 @@ class SupportSecurityTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.errCode").value("FORBIDDEN"));
         mvc.perform(post(PUBLISH_DRAFT_PATH, 1).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errCode").value("FORBIDDEN"));
+        mvc.perform(post(DISCARD_DRAFT_PATH, 1).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.errCode").value("FORBIDDEN"));
 

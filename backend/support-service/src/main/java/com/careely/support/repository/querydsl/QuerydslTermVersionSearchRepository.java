@@ -1,6 +1,7 @@
 package com.careely.support.repository.querydsl;
 
 import com.careely.support.domain.QTermVersion;
+import com.careely.support.domain.TermVersion;
 import com.careely.support.domain.enums.TermDocumentType;
 import com.careely.support.domain.enums.TermStatus;
 import com.careely.support.repository.TermVersionSearchRepository;
@@ -44,9 +45,7 @@ public class QuerydslTermVersionSearchRepository implements TermVersionSearchRep
         if (documentType != null) {
             filters.and(version.documentType.eq(documentType));
         }
-        if (status != null) {
-            filters.and(version.status.eq(status));
-        }
+        filters.and(status == null ? version.status.ne(TermStatus.DISCARDED) : version.status.eq(status));
         if (keyword != null && !keyword.isBlank()) {
             filters.and(matchesKeyword(version, keyword.strip()));
         }
@@ -66,7 +65,9 @@ public class QuerydslTermVersionSearchRepository implements TermVersionSearchRep
     }
 
     private BooleanBuilder matchesKeyword(QTermVersion version, String keyword) {
-        var versionText = Expressions.stringTemplate("concat('v1.', str({0}))", version.versionNumber);
+        var versionText = Expressions.stringTemplate(
+                "concat('v', str(cast(({0} - mod({0}, {1})) / {1} as long) + 1), '.', str(mod({0}, {1})))",
+                version.versionNumber, TermVersion.VERSIONS_PER_MAJOR);
         var matches = new BooleanBuilder(versionText.containsIgnoreCase(keyword));
         var matchingTypes = DOCUMENT_TITLES.entrySet().stream()
                 .filter(entry -> entry.getValue().contains(keyword))

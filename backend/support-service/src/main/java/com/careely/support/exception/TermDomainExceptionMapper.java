@@ -21,6 +21,7 @@ public class TermDomainExceptionMapper implements DomainExceptionMapper {
             case PUBLISH_REQUIRES_DRAFT -> TermVersionErrorCode.TERM_VERSION_NOT_DRAFT;
             case PUBLISH_REQUIRES_BODY -> CommonApiErrorCode.INVALID_REQUEST;
             case EDIT_REQUIRES_DRAFT -> TermVersionErrorCode.TERM_DRAFT_EDIT_CONFLICT;
+            case DISCARD_REQUIRES_DRAFT -> TermVersionErrorCode.TERM_DRAFT_DISCARD_CONFLICT;
         });
     }
 }

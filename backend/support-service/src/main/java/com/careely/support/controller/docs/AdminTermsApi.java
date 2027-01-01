@@ -34,7 +34,7 @@ public interface AdminTermsApi {
         @Parameter(description = "페이지 크기. 기본값은 20이며 1에서 100까지 허용합니다.", example = "20") int size,
         @Parameter(description = "화면 문서명 또는 버전의 부분 검색어", example = "v1.1") String keyword,
         @Parameter(description = "문서 종류 필터", example = "TERMS") TermDocumentType documentType,
-        @Parameter(description = "게시 상태 필터", example = "PUBLISHED") TermStatus status
+        @Parameter(description = "게시 상태 필터. 생략하면 폐기 상태를 제외합니다.", example = "PUBLISHED") TermStatus status
     );
 
     @Operation(summary = "관리자 약관 상세 조회",
@@ -93,5 +93,20 @@ public interface AdminTermsApi {
     ResponseEntity<Response<TermRegistrationResponse>> publishDraft(
         @Parameter(hidden = true) Jwt jwt,
         @Parameter(description = "게시할 초안의 양수 약관 버전 ID", example = "1") Long id
+    );
+
+    @Operation(summary = "관리자 약관 초안 폐기",
+        description = "초안을 폐기 상태로 전환합니다. 폐기된 버전의 번호는 재사용하지 않습니다.",
+        security = @SecurityRequirement(name = "bearerAuth"))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "초안 폐기 완료")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "잘못된 약관 버전 ID")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "인증 필요")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "현재 활성 관리자 계정 필요")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "존재하지 않는 약관 버전")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "게시 전 초안이 아닌 버전")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "관리자 권한 확인 불가")
+    ResponseEntity<Response<TermRegistrationResponse>> discardDraft(
+        @Parameter(hidden = true) Jwt jwt,
+        @Parameter(description = "폐기할 초안의 양수 약관 버전 ID", example = "1") Long id
     );
 }
