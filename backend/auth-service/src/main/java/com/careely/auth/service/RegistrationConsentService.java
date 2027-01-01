@@ -25,7 +25,7 @@ public class RegistrationConsentService {
 
     public List<Document> getRegistrationDocuments() {
         String ageVersion = policy.ageConfirmationVersion();
-        if (ageVersion == null || ageVersion.isBlank() || ageVersion.length() > 30) {
+        if (ageVersion.length() > 30) {
             throw new ApiException(AuthErrorCode.CONSENT_POLICY_UNAVAILABLE);
         }
         var documents = new ArrayList<>(published.getPublishedDocuments());
