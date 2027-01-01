@@ -1,5 +1,5 @@
 dependencies {
-    implementation project(':common-core')
+    api project(':common-core')
     implementation project(':common-jpa')
     api 'io.swagger.core.v3:swagger-annotations-jakarta:2.2.55'
     api 'org.jsoup:jsoup:1.23.2'

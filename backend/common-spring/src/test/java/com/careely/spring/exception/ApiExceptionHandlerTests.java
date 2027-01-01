@@ -1,6 +1,7 @@
 package com.careely.spring.exception;
 
 import com.careely.jpa.pagination.PageRequests;
+import com.careely.core.exception.DomainException;
 import com.careely.spring.dto.response.Response;
 import com.careely.spring.error.enums.CommonApiErrorCode;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -13,6 +14,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
@@ -20,6 +22,7 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Bean;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -34,6 +37,22 @@ import org.springframework.web.bind.annotation.RestController;
 @SpringBootTest(classes = ApiExceptionHandlerTests.TestApplication.class)
 @AutoConfigureMockMvc(addFilters = false)
 class ApiExceptionHandlerTests {
+
+    @Test
+    void mapsDomainExceptionThroughServiceMapper() throws Exception {
+        mvc.perform(post("/domain-error"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.httpCode").value(400))
+                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    void returnsSafeInternalErrorForUnmappedDomainException() throws Exception {
+        mvc.perform(post("/unmapped-domain-error"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.errCode").value("INTERNAL_ERROR"));
+    }
 
     @Test
     void mapsInvalidPageOffsetToBadRequest() throws Exception {
@@ -149,6 +168,19 @@ class ApiExceptionHandlerTests {
     @EnableAutoConfiguration
     @Import(ExampleController.class)
     static class TestApplication {
+
+        @Bean
+        DomainExceptionMapper domainExceptionMapper() {
+            return exception -> exception.reason() == TestDomainReason.INVALID
+                    ? Optional.of(CommonApiErrorCode.INVALID_REQUEST)
+                    : Optional.empty();
+        }
+    }
+
+    /** 테스트에서 사용하는 매핑 대상과 미등록 도메인 사유다. */
+    enum TestDomainReason {
+        INVALID,
+        UNMAPPED
     }
 
     /**
@@ -156,6 +188,16 @@ class ApiExceptionHandlerTests {
      */
     @RestController
     static class ExampleController {
+
+        @PostMapping("/domain-error")
+        void domainError() {
+            throw new DomainException(TestDomainReason.INVALID);
+        }
+
+        @PostMapping("/unmapped-domain-error")
+        void unmappedDomainError() {
+            throw new DomainException(TestDomainReason.UNMAPPED);
+        }
 
         @PostMapping("/invalid-page")
         void invalidPage() {

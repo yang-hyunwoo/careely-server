@@ -1,5 +1,6 @@
 package com.careely.spring.exception;
 
+import com.careely.core.exception.DomainException;
 import com.careely.jpa.pagination.InvalidPageRequestException;
 import com.careely.spring.dto.response.Response;
 import com.careely.spring.dto.response.FieldViolation;
@@ -19,6 +20,7 @@ import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * MVC 요청 실패를 Careely 공통 응답으로 변환한다.
@@ -27,6 +29,22 @@ import java.util.List;
 public class ApiExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    private final List<DomainExceptionMapper> domainExceptionMappers;
+
+    public ApiExceptionHandler(List<DomainExceptionMapper> domainExceptionMappers) {
+        this.domainExceptionMappers = List.copyOf(domainExceptionMappers);
+    }
+
+    @ExceptionHandler(DomainException.class)
+    public ResponseEntity<Response<Void>> handleDomainException(DomainException exception) {
+        return domainExceptionMappers.stream()
+                .map(mapper -> mapper.map(exception))
+                .flatMap(Optional::stream)
+                .findFirst()
+                .map(errorCode -> Response.<Void>error(errorCode, null))
+                .orElseGet(() -> handleUnexpectedException(exception));
+    }
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Response<Void>> handleApiException(ApiException exception) {

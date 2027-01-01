@@ -1,16 +1,21 @@
 package com.careely.support;
 
+import com.careely.core.exception.DomainException;
 import com.careely.support.domain.TermVersion;
 import com.careely.support.domain.enums.TermDocumentType;
+import com.careely.support.domain.enums.TermError;
 import com.careely.support.domain.enums.TermStatus;
-import com.careely.support.service.TermRegistrationService;
+import com.careely.support.repository.TermVersionRepository;
 import com.careely.support.repository.TermVersionSearchRepository;
+import com.careely.support.service.TermRegistrationService;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -28,6 +33,7 @@ import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.servlet.MockMvc;
@@ -41,6 +47,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -62,6 +69,7 @@ class SupportSecurityTest {
     private static final String REQUEST_ID = "terms-admin-123";
     private static final String INTERNAL_TOKEN = "support-internal-token-test-value-001";
     private static final String ADMIN_TERMS_PATH = "/api/support/v1/admin/terms";
+    private static final String TERM_DETAIL_PATH = ADMIN_TERMS_PATH + "/{id}";
     private static final String PUBLISH_DRAFT_PATH = ADMIN_TERMS_PATH + "/{id}/publish";
 
     @Autowired
@@ -75,6 +83,108 @@ class SupportSecurityTest {
 
     @MockitoBean
     private TermVersionSearchRepository versions;
+
+    @MockitoBean
+    private TermVersionRepository termVersions;
+
+    @Test
+    void updatesDraftUsingExistingIdAndReturnsDetail() throws Exception {
+        allowCurrentAdmin();
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+        LocalDate effectiveDate = LocalDate.of(2027, 2, 1);
+        var draft = new TermVersion(TermDocumentType.TERMS, 2, "<p>수정</p>", effectiveDate, 1L, Instant.now());
+        ReflectionTestUtils.setField(draft, "id", 42L);
+        given(registrations.updateDraft(42L, "<p>수정</p>", effectiveDate)).willReturn(draft);
+
+        mvc.perform(patch(TERM_DETAIL_PATH, 42).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .header("X-Request-ID", REQUEST_ID).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"bodyHtml":"<p>수정</p>","effectiveDate":"2027-02-01"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(42))
+                .andExpect(jsonPath("$.data.version").value("v1.2"))
+                .andExpect(jsonPath("$.data.status").value("DRAFT"))
+                .andExpect(jsonPath("$.data.effectiveDate").value("2027-02-01"))
+                .andExpect(jsonPath("$.data.bodyHtml").value("<p>수정</p>"));
+        auth.verify();
+    }
+
+    @Test
+    void rejectsDraftUpdateWithoutAdminOrRequiredFields() throws Exception {
+        given(jwtDecoder.decode("user-token")).willReturn(accessJwt("user-token", "USER"));
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+
+        mvc.perform(patch(TERM_DETAIL_PATH, 42)).andExpect(status().isUnauthorized());
+        mvc.perform(patch(TERM_DETAIL_PATH, 42).header(HttpHeaders.AUTHORIZATION, "Bearer user-token"))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch(TERM_DETAIL_PATH, 42).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"));
+        verifyNoInteractions(registrations);
+    }
+
+    @ParameterizedTest
+    @EnumSource(TermStatus.class)
+    void getsTermDetailForEveryStatus(TermStatus termStatus) throws Exception {
+        allowCurrentAdmin();
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+        Instant createdAt = Instant.parse("2027-01-01T00:00:00Z");
+        var term = new TermVersion(TermDocumentType.TERMS, 1,
+                "<p onclick=\"ignored()\"><strong>약관</strong></p><script>ignored()</script>",
+                LocalDate.of(2027, 2, 1), 1L, createdAt);
+        ReflectionTestUtils.setField(term, "id", 42L);
+        if (termStatus != TermStatus.DRAFT) {
+            term.publish(createdAt);
+        }
+        if (termStatus == TermStatus.EXPIRED) {
+            term.expire(createdAt.plusSeconds(1));
+        }
+        given(termVersions.findById(42L)).willReturn(Optional.of(term));
+
+        mvc.perform(get(TERM_DETAIL_PATH, 42).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .header("X-Request-ID", REQUEST_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(42))
+                .andExpect(jsonPath("$.data.documentType").value("TERMS"))
+                .andExpect(jsonPath("$.data.version").value("v1.1"))
+                .andExpect(jsonPath("$.data.effectiveDate").value("2027-02-01"))
+                .andExpect(jsonPath("$.data.status").value(termStatus.name()))
+                .andExpect(jsonPath("$.data.createdAt").value(createdAt.toString()))
+                .andExpect(jsonPath("$.data.bodyHtml").value("<p><strong>약관</strong></p>"));
+        auth.verify();
+    }
+
+    @Test
+    void returnsNotFoundForMissingTermDetail() throws Exception {
+        allowCurrentAdmin();
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+        given(termVersions.findById(42L)).willReturn(Optional.empty());
+
+        mvc.perform(get(TERM_DETAIL_PATH, 42).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .header("X-Request-ID", REQUEST_ID))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errCode").value("NOT_FOUND"));
+        auth.verify();
+    }
+
+    @Test
+    void rejectsUnauthorizedAndInvalidTermDetailsBeforeQuerying() throws Exception {
+        given(jwtDecoder.decode("user-token")).willReturn(accessJwt("user-token", "USER"));
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+
+        mvc.perform(get(TERM_DETAIL_PATH, 42)).andExpect(status().isUnauthorized());
+        mvc.perform(get(TERM_DETAIL_PATH, 42).header(HttpHeaders.AUTHORIZATION, "Bearer user-token"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(TERM_DETAIL_PATH, 0).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"));
+        mvc.perform(get(TERM_DETAIL_PATH, "invalid").header(HttpHeaders.AUTHORIZATION, "Bearer admin-token"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"));
+        verifyNoInteractions(termVersions);
+    }
 
     @Test
     void listsTermsForCurrentAdmin() throws Exception {
@@ -199,10 +309,14 @@ class SupportSecurityTest {
 
     @Test
     void rejectsPublishingBlankBody() throws Exception {
+        allowCurrentAdmin();
         given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+        given(registrations.registerTerms(TermDocumentType.TERMS, "", LocalDate.of(2027, 1, 1), true, 1L))
+                .willThrow(new DomainException(TermError.PUBLISH_REQUIRES_BODY));
 
         mvc.perform(post(ADMIN_TERMS_PATH)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .header("X-Request-ID", REQUEST_ID)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"documentType":"TERMS","bodyHtml":"","effectiveDate":"2027-01-01","publish":true}
@@ -215,12 +329,42 @@ class SupportSecurityTest {
     }
 
     @Test
+    void preservesSeparateDomainConflictResponsesForPublishingAndEditing() throws Exception {
+        allowCurrentAdmin();
+        allowCurrentAdmin();
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+        given(registrations.publishDraft(42L))
+                .willThrow(new DomainException(TermError.PUBLISH_REQUIRES_DRAFT));
+        given(registrations.updateDraft(42L, "<p>수정</p>", LocalDate.of(2027, 1, 1)))
+                .willThrow(new DomainException(TermError.EDIT_REQUIRES_DRAFT));
+
+        mvc.perform(post(PUBLISH_DRAFT_PATH, 42).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .header("X-Request-ID", REQUEST_ID))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.httpCode").value(409))
+                .andExpect(jsonPath("$.errCode").value("TERM_VERSION_NOT_DRAFT"))
+                .andExpect(jsonPath("$.errCodeMsg").value("게시 전 초안만 게시할 수 있습니다."));
+        mvc.perform(patch(TERM_DETAIL_PATH, 42).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .header("X-Request-ID", REQUEST_ID).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"bodyHtml":"<p>수정</p>","effectiveDate":"2027-01-01"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.httpCode").value(409))
+                .andExpect(jsonPath("$.errCode").value("TERM_DRAFT_EDIT_CONFLICT"))
+                .andExpect(jsonPath("$.errCodeMsg").value("게시 전 초안만 수정할 수 있습니다."));
+        auth.verify();
+    }
+
+    @Test
     void documentsAdminRegistrationContract() throws Exception {
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['" + ADMIN_TERMS_PATH + "'].get.responses['200'].content.*.schema['$ref']")
                         .value(hasItem("#/components/schemas/ResponsePageDtoTermListItemResponse")))
                 .andExpect(jsonPath("$.paths['" + ADMIN_TERMS_PATH + "'].post.responses['201']").exists())
+                .andExpect(jsonPath("$.paths['" + TERM_DETAIL_PATH + "'].get.responses['404']").exists())
+                .andExpect(jsonPath("$.paths['" + TERM_DETAIL_PATH + "'].patch.responses['409']").exists())
                 .andExpect(jsonPath("$.paths['" + PUBLISH_DRAFT_PATH + "'].post.responses['200']").exists())
                 .andExpect(jsonPath("$.paths['/api/support/admin/terms']").doesNotExist())
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
