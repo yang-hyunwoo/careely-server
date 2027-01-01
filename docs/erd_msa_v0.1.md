@@ -128,7 +128,7 @@ Mermaid는 개념 관계를 보여준다. 서비스 경계를 넘는 관계는 �
 
 회원가입 시 Auth가 인증 계정을 만들고 이벤트로 Member 프로필을 생성한다. Member가 탈퇴·정지 상태의 기준을 소유하고 Auth는 이를 반영해 토큰 발급과 쓰기를 차단한다. 비밀번호·휴대폰 키·약관 증적은 Auth에만 둔다.
 
-사용자 웹·앱은 로그인 후 `GET /api/members/me/profile-readiness`를 Access JWT로 호출한다. 일반 회원의 프로필 행이 없으면 `ready=false`를 반환하고, 프로필 생성 후에는 `ready=true`를 반환한다. 관리자에게는 프로필 없이도 `ready=true`를 반환한다.
+사용자 웹·앱은 로그인 후 `GET /api/members/v1/me/profile-readiness`를 Access JWT로 호출한다. 일반 회원의 프로필 행이 없으면 `ready=false`를 반환하고, 프로필 생성 후에는 `ready=true`를 반환한다. 관리자에게는 프로필 없이도 `ready=true`를 반환한다.
 
 `member-profile-creation-requested`의 JSON 필드 `event_id`와 `userId`는 양수 BIGINT 정수다. Kafka 파티션 키는 `userId`의 10진수 문자열이다. Member는 `member_profile_creation_events.event_id`를 양수 BIGINT 기본 키로 저장하고 프로필 생성과 같은 트랜잭션에서 커밋한다.
 
