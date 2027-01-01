@@ -373,6 +373,21 @@ class SupportSecurityTest {
     }
 
     @Test
+    void reportsPublicationConflictWhenDraftVersionIsBehindCurrent() throws Exception {
+        allowCurrentAdmin();
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+        given(registrations.publishDraft(42L))
+                .willThrow(new DomainException(TermError.PUBLISH_VERSION_BEHIND_CURRENT));
+
+        mvc.perform(post(PUBLISH_DRAFT_PATH, 42).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .header("X-Request-ID", REQUEST_ID))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.httpCode").value(409))
+                .andExpect(jsonPath("$.errCode").value("TERM_VERSION_BEHIND_CURRENT"));
+        auth.verify();
+    }
+
+    @Test
     void preservesSeparateDomainConflictResponsesForPublishingAndEditing() throws Exception {
         allowCurrentAdmin();
         allowCurrentAdmin();
