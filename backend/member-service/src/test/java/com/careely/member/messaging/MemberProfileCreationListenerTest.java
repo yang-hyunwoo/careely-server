@@ -6,7 +6,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
-import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -22,9 +22,9 @@ class MemberProfileCreationListenerTest {
     @ParameterizedTest
     @ValueSource(strings = {"0", "-1", "9223372036854775808", "1.0", "\"1\""})
     void rejectsInvalidIds(String invalidId) {
-        assertThatIllegalArgumentException()
+        assertThatExceptionOfType(InvalidMemberProfileEventException.class)
             .isThrownBy(() -> listener.onProfileCreationRequested(payload(invalidId, "1"), "1"));
-        assertThatIllegalArgumentException()
+        assertThatExceptionOfType(InvalidMemberProfileEventException.class)
             .isThrownBy(() -> listener.onProfileCreationRequested(payload("1", invalidId), "1"));
         verifyNoInteractions(profiles);
     }
@@ -33,7 +33,7 @@ class MemberProfileCreationListenerTest {
     @NullAndEmptySource
     @ValueSource(strings = {"2", "01"})
     void rejectsMissingOrMismatchedKey(String key) {
-        assertThatIllegalArgumentException()
+        assertThatExceptionOfType(InvalidMemberProfileEventException.class)
             .isThrownBy(() -> listener.onProfileCreationRequested(payload("1", "1"), key));
         verifyNoInteractions(profiles);
     }

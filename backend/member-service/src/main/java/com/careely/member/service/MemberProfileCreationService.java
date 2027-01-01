@@ -1,5 +1,6 @@
 package com.careely.member.service;
 
+import com.careely.member.domain.InvalidMemberNicknameException;
 import com.careely.member.repository.MemberProfileCreationRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -30,7 +31,7 @@ public class MemberProfileCreationService {
     @Transactional
     public void createProfile(long eventId, long userId, String nickname) {
         if (nickname == null || nickname.isBlank() || nickname.length() < 2 || nickname.length() > 20) {
-            throw new IllegalArgumentException("회원 프로필 닉네임은 공백이 아닌 2~20자여야 합니다.");
+            throw new InvalidMemberNicknameException();
         }
         if (profiles.recordEventIfAbsent(eventId) == 1) {
             profiles.insertProfileIfAbsent(userId, nickname, defaultProfileImageId, INITIAL_ACCOUNT_STATUS);

@@ -1,5 +1,6 @@
 package com.careely.member.config;
 
+import com.careely.member.messaging.InvalidMemberProfileEventException;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,7 +29,7 @@ public class MemberKafkaConfig {
         recoverer.setFailIfSendResultIsError(true);
 
         var errorHandler = new DefaultErrorHandler(recoverer, new FixedBackOff(1_000L, 2L));
-        errorHandler.addNotRetryableExceptions(IllegalArgumentException.class, JacksonException.class);
+        errorHandler.addNotRetryableExceptions(InvalidMemberProfileEventException.class, JacksonException.class);
         errorHandler.setBackOffFunction((record, exception) -> isRetryableDatabaseFailure(exception)
             ? new FixedBackOff(1_000L, FixedBackOff.UNLIMITED_ATTEMPTS)
             : null);
