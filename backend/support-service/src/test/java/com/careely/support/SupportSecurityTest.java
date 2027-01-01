@@ -308,11 +308,8 @@ class SupportSecurityTest {
     }
 
     @Test
-    void rejectsPublishingBlankBody() throws Exception {
-        allowCurrentAdmin();
+    void rejectsImmediatePublicationWithBlankBodyBeforeCallingAuthOrRegistration() throws Exception {
         given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
-        given(registrations.registerTerms(TermDocumentType.TERMS, "", LocalDate.of(2027, 1, 1), true, 1L))
-                .willThrow(new DomainException(TermError.PUBLISH_REQUIRES_BODY));
 
         mvc.perform(post(ADMIN_TERMS_PATH)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
@@ -326,6 +323,21 @@ class SupportSecurityTest {
                 .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"))
                 .andExpect(jsonPath("$.errCodeMsg").value("요청 내용을 확인해 주세요."))
                 .andExpect(jsonPath("$.timestamp").value(endsWith("Z")));
+        auth.verify();
+        verifyNoInteractions(registrations);
+    }
+
+    @Test
+    void mapsBlankDraftPublicationToInvalidRequest() throws Exception {
+        allowCurrentAdmin();
+        given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
+        given(registrations.publishDraft(42L)).willThrow(new DomainException(TermError.PUBLISH_REQUIRES_BODY));
+
+        mvc.perform(post(PUBLISH_DRAFT_PATH, 42).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+                        .header("X-Request-ID", REQUEST_ID))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"));
+        auth.verify();
     }
 
     @Test

@@ -9,8 +9,10 @@ import com.careely.support.domain.enums.TermStatus;
 import com.careely.support.repository.TermVersionRepository;
 import com.careely.support.service.TermRegistrationService;
 import com.careely.support.service.TermQueryService;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
@@ -21,11 +23,14 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** 전용 PostgreSQL DB에서 Flyway와 약관 버전·게시 트랜잭션을 검증한다. */
+/** 실행마다 생성하는 전용 PostgreSQL 스키마에서 약관 트랜잭션을 검증한다. */
 @EnabledIfEnvironmentVariable(named = "SUPPORT_TEST_DB_URL", matches = ".+")
 @SpringBootTest(properties = {
     "spring.datasource.url=${SUPPORT_TEST_DB_URL}",
@@ -36,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TermRegistrationPostgresTest {
 
     private static final LocalDate EFFECTIVE_DATE = LocalDate.of(2027, 1, 1);
+    private static final String TEST_SCHEMA = "support_terms_test_" + UUID.randomUUID().toString().replace("-", "");
 
     @Autowired
     private TermRegistrationService registrations;
@@ -46,9 +52,33 @@ class TermRegistrationPostgresTest {
     @Autowired
     private TermVersionRepository versions;
 
+    @Autowired
+    private EntityManager entities;
+
+    @DynamicPropertySource
+    static void configureTestSchema(DynamicPropertyRegistry properties) {
+        properties.add("spring.flyway.schemas", () -> TEST_SCHEMA);
+        properties.add("spring.flyway.default-schema", () -> TEST_SCHEMA);
+        properties.add("spring.jpa.properties.hibernate.default_schema", () -> TEST_SCHEMA);
+    }
+
     @BeforeEach
     void clearTermVersions() {
         versions.deleteAllInBatch();
+    }
+
+    @Test
+    @Transactional
+    void clearingVersionsLeavesSameNamedTableOutsideTestSchemaIntact() {
+        register(TermDocumentType.TERMS, false);
+        entities.createNativeQuery("create temporary table term_versions (id bigint) on commit drop").executeUpdate();
+        entities.createNativeQuery("insert into pg_temp.term_versions (id) values (1)").executeUpdate();
+
+        clearTermVersions();
+
+        assertThat(versions.count()).isZero();
+        assertThat(entities.createNativeQuery("select count(*) from pg_temp.term_versions", Long.class)
+                .getSingleResult()).isEqualTo(1L);
     }
 
     @Test

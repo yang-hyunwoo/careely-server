@@ -78,6 +78,9 @@ public class AdminTermsController implements AdminTermsApi {
         @AuthenticationPrincipal Jwt jwt,
         @Valid @RequestBody TermRegistrationRequest request
     ) {
+        if (request.publish() && request.bodyHtml().isBlank()) {
+            return Response.error(CommonApiErrorCode.INVALID_REQUEST, null);
+        }
         Long administratorId = administrators.requireActiveAdmin(jwt);
         var version = registrations.registerTerms(request.documentType(), request.bodyHtml(),
                 request.effectiveDate(), request.publish(), administratorId);
