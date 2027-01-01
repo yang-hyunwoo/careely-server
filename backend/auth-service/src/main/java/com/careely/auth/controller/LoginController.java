@@ -33,7 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 앱·웹 로그인과 재발급 및 웹 CSRF 토큰 발급을 제공한다.
  */
 @RestController
-@RequestMapping("/api/auth")
+@RequestMapping({"/api/auth", "/api/auth/v1"})
 public class LoginController implements LoginApi, RefreshApi {
 
     private static final String REFRESH_COOKIE = "careely-refresh";
