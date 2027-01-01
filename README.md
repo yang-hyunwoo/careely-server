@@ -17,6 +17,12 @@ Java 21에서 Windows는 `.\gradlew.bat build`, Linux와 macOS는 `./gradlew bui
 
 Gateway는 서비스별 API 경로를 라우팅합니다. 각 서비스에는 실행 진입점과 상태 확인 설정이 있습니다.
 
+**Member 프로필 생성 이벤트 v2 배포 순서**
+
+1. Auth가 기존 버전으로 발행하는 동안 `member-profile-creation-requested`를 구독하는 **모든 Member 소비 인스턴스**를 v1·v2 호환 버전으로 교체합니다.
+2. 이전 버전의 Member 인스턴스가 소비자 그룹에 남아 있지 않고, 교체한 인스턴스가 기존 v1 이벤트를 정상 소비해 프로필을 생성하는지 확인합니다.
+3. 두 조건을 확인한 뒤 Auth의 v2 이벤트 발행을 시작합니다.
+
 서비스의 `SERVER_PORT`를 변경하면 Gateway를 실행하는 환경에서 표의 해당 서비스 URL도 변경합니다.
 예를 들어 Auth를 9081 포트에서 실행하려면 별도의 PowerShell 창에서 각각 다음과 같이 실행합니다.
 
