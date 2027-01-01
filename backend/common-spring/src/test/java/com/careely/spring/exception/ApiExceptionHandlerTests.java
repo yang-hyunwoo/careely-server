@@ -39,7 +39,8 @@ class ApiExceptionHandlerTests {
     void mapsInvalidPageOffsetToBadRequest() throws Exception {
         mvc.perform(post("/invalid-page"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
     }
 
     private final MockMvc mvc;
@@ -137,7 +138,8 @@ class ApiExceptionHandlerTests {
         mvc.perform(post("/examples").contentType(MediaType.TEXT_PLAIN).content("name"))
                 .andExpect(status().isUnsupportedMediaType())
                 .andExpect(jsonPath("$.httpCode").value(415))
-                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
     }
 
     /**

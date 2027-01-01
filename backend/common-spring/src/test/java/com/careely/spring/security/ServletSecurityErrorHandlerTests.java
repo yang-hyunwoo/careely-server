@@ -79,7 +79,8 @@ class ServletSecurityErrorHandlerTests {
         mvc.perform(get("/protected").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer error=\"invalid_token\"")))
-                .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
     }
 
     @Test
@@ -95,7 +96,8 @@ class ServletSecurityErrorHandlerTests {
         mvc.perform(get("/method-admin"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer")))
-                .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
     }
 
     @Test
@@ -103,7 +105,8 @@ class ServletSecurityErrorHandlerTests {
     void returnsForbiddenWhenMethodRequiresRoleAndAuthenticatedUserLacksIt() throws Exception {
         mvc.perform(get("/method-admin"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.errCode").value("FORBIDDEN"));
+                .andExpect(jsonPath("$.errCode").value("FORBIDDEN"))
+                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
     }
 
     private static String signedToken(Instant expiresAt) throws JOSEException {

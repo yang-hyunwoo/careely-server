@@ -1,6 +1,8 @@
 package com.careely.spring.dto.response;
 
 import com.careely.spring.error.ApiErrorCode;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -26,6 +28,13 @@ public record Response<T>(
     @Schema(description = "응답 생성 시각(UTC)", type = "string", format = "date-time")
     Instant timestamp
 ) {
+
+    @JsonProperty("errorCode")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(description = "전환 기간에 제공하는 기존 오류 코드", deprecated = true, example = "INVALID_REQUEST")
+    public String errorCode() {
+        return errCode;
+    }
 
     public static <T> ResponseEntity<Response<T>> ok(String message, T data) {
         return success(HttpStatus.OK, message, data);
