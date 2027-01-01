@@ -1,0 +1,11 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Member (P6Spy)" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="com.careely.member.MemberApplication" />
+    <module name="careely-server.member-service.main" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <option name="PROGRAM_PARAMETERS" value="--spring.datasource.url=jdbc:p6spy:postgresql://127.0.0.1:5438/careely_member --spring.datasource.driver-class-name=com.p6spy.engine.spy.P6SpyDriver" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>
