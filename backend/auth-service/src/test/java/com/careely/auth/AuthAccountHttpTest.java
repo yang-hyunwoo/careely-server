@@ -223,38 +223,53 @@ class AuthAccountHttpTest {
 
     @Test
     void displaysUpdatedConsentAndRequiresSubmittingItsVersion() throws Exception {
+        when(publishedDocuments.getPublishedDocuments()).thenReturn(List.of(
+                new Document(ConsentType.TERMS, "v1", "이용약관", "<p>이용약관</p>"),
+                new Document(ConsentType.PRIVACY, "v1", "개인정보처리방침", "<p>개인정보처리방침</p>"),
+                new Document(ConsentType.PRIVACY_COLLECTION_CONSENT, "v1.10", "기존 동의", "<p>기존 동의</p>")));
         mvc.perform(get("/api/auth/v1/registration-consents"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.data[3].version").value("v1"));
+                .andExpect(jsonPath("$.data[3].version").value("v1.10"));
+
+        String oldConsent = "\"PRIVACY_COLLECTION_CONSENT\", \"documentVersion\":\"v1\"";
+        String legacyConsent = "\"PRIVACY_COLLECTION_CONSENT\", \"documentVersion\":\"v1.10\"";
+        String legacyEmail = "legacy-consent@example.com";
+        mvc.perform(post("/api/auth/v1/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(registration(legacyEmail, "기존동의회원").replace(oldConsent, legacyConsent)))
+                .andExpect(status().isAccepted());
+        long legacyAccountId = accounts.findByEmail(legacyEmail).orElseThrow().id();
 
         when(publishedDocuments.getPublishedDocuments()).thenReturn(List.of(
                 new Document(ConsentType.TERMS, "v1", "이용약관", "<p>이용약관</p>"),
                 new Document(ConsentType.PRIVACY, "v1", "개인정보처리방침", "<p>개인정보처리방침</p>"),
-                new Document(ConsentType.PRIVACY_COLLECTION_CONSENT, "v2", "변경된 개인정보 수집·이용 동의", "<p>변경된 개인정보 수집·이용 동의</p>")));
+                new Document(ConsentType.PRIVACY_COLLECTION_CONSENT, "v2.1", "변경된 개인정보 수집·이용 동의",
+                        "<p>변경된 개인정보 수집·이용 동의</p>")));
         String email = "updated-consent@example.com";
         mvc.perform(post("/api/auth/v1/register").contentType(MediaType.APPLICATION_JSON)
-                        .content(registration(email)))
+                        .content(registration(email).replace(oldConsent, legacyConsent)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errCode").value("CONSENT_VERSION_CHANGED"));
         assertThat(accounts.existsByEmail(email)).isFalse();
 
         mvc.perform(get("/api/auth/v1/registration-consents"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[3].version").value("v2"))
+                .andExpect(jsonPath("$.data[3].version").value("v2.1"))
                 .andExpect(jsonPath("$.data[3].body").value("변경된 개인정보 수집·이용 동의"))
                 .andExpect(jsonPath("$.data[3].bodyHtml").value("<p>변경된 개인정보 수집·이용 동의</p>"));
 
         var accepted = mvc.perform(post("/api/auth/v1/register").contentType(MediaType.APPLICATION_JSON)
-                        .content(registration(email).replace(
-                                "\"PRIVACY_COLLECTION_CONSENT\", \"documentVersion\":\"v1\"",
-                                "\"PRIVACY_COLLECTION_CONSENT\", \"documentVersion\":\"v2\"")))
+                        .content(registration(email).replace(oldConsent,
+                                "\"PRIVACY_COLLECTION_CONSENT\", \"documentVersion\":\"v2.1\"")))
                 .andExpect(status().isAccepted()).andReturn();
         long accountId = json.readTree(accepted.getResponse().getContentAsByteArray())
                 .path("data").path("accountId").asLong();
         assertThat(consents.findAll()).filteredOn("userId", accountId)
                 .filteredOn("consentType", ConsentType.PRIVACY_COLLECTION_CONSENT)
-                .extracting("documentVersion").containsExactly("v2");
+                .extracting("documentVersion").containsExactly("v2.1");
+        assertThat(consents.findAll()).filteredOn("userId", legacyAccountId)
+                .filteredOn("consentType", ConsentType.PRIVACY_COLLECTION_CONSENT)
+                .extracting("documentVersion").containsExactly("v1.10");
     }
 
     @Test

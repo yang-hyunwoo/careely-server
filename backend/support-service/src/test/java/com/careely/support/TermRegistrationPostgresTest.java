@@ -299,8 +299,8 @@ class TermRegistrationPostgresTest {
         assertThat(queries.listTerms(firstPage, "v2.2", type, null)).isEmpty();
 
         var discarded = queries.listTerms(firstPage, "서비스 이용", type, TermStatus.DISCARDED);
-        assertThat(discarded.getContent()).extracting(version -> version.getVersionNumber())
-                .containsExactly(24L, 12L, 1L);
+        assertThat(discarded.getContent()).extracting(version -> version.getVersion())
+                .containsExactly("v3.4", "v2.2", "v1.1");
         assertThat(discarded.getTotalElements()).isEqualTo(3);
         assertThat(discarded.getTotalPages()).isEqualTo(1);
         assertThat(discarded.hasNext()).isFalse();

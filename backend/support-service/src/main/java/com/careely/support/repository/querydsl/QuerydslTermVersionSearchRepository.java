@@ -1,14 +1,12 @@
 package com.careely.support.repository.querydsl;
 
 import com.careely.support.domain.QTermVersion;
-import com.careely.support.domain.TermVersion;
 import com.careely.support.domain.enums.TermDocumentType;
 import com.careely.support.domain.enums.TermStatus;
 import com.careely.support.repository.TermVersionSearchRepository;
 import com.careely.support.repository.TermVersionSummary;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.Projections;
-import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.EntityManager;
 import java.util.List;
@@ -52,7 +50,7 @@ public class QuerydslTermVersionSearchRepository implements TermVersionSearchRep
 
         List<? extends TermVersionSummary> rows = queries
                 .select(Projections.constructor(TermVersionSummaryRow.class, version.id, version.documentType,
-                        version.versionNumber, version.effectiveDate, version.status, version.createdAt))
+                        version.version, version.effectiveDate, version.status, version.createdAt))
                 .from(version)
                 .where(filters)
                 .orderBy(version.createdAt.desc(), version.id.desc())
@@ -65,10 +63,7 @@ public class QuerydslTermVersionSearchRepository implements TermVersionSearchRep
     }
 
     private BooleanBuilder matchesKeyword(QTermVersion version, String keyword) {
-        var versionText = Expressions.stringTemplate(
-                "concat('v', str(cast(({0} - mod({0}, {1})) / {1} as long) + 1), '.', str(mod({0}, {1})))",
-                version.versionNumber, TermVersion.VERSIONS_PER_MAJOR);
-        var matches = new BooleanBuilder(versionText.containsIgnoreCase(keyword));
+        var matches = new BooleanBuilder(version.version.containsIgnoreCase(keyword));
         var matchingTypes = DOCUMENT_TITLES.entrySet().stream()
                 .filter(entry -> entry.getValue().contains(keyword))
                 .map(Map.Entry::getKey)

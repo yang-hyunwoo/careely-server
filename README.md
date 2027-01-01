@@ -125,7 +125,8 @@ Auth에서 `AUTH_JWT_ISSUER` 또는 `AUTH_JWT_ACCESS_AUDIENCE`를 변경했다�
 관리자 Access JWT로 `POST /api/support/v1/admin/terms`를 호출해 새 버전을 등록합니다.
 요청은 `documentType`(`TERMS`, `PRIVACY_POLICY`, `PRIVACY_COLLECTION_CONSENT`), `bodyHtml`,
 `effectiveDate`(`YYYY-MM-DD`), `publish`를 받습니다. 버전은 문서 종류마다 `v1.0`부터 시작해
-`v1.9` 다음에는 `v2.0`으로 올라갑니다.
+`v1.9` 다음 순번부터는 새 형식인 `v2.0`, `v2.1` 등을 사용합니다. 기존 약관에 발급된 버전 문자열과
+그 버전을 참조하는 가입 동의 이력은 그대로 보존합니다.
 `publish=false`는 `DRAFT`를 저장합니다. `publish=true`는 즉시 `PUBLISHED`로 등록하고
 같은 종류의 기존 게시본을 `EXPIRED`로 변경합니다. 시행일은 문서에 표시하는 날짜입니다.
 

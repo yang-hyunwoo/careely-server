@@ -12,7 +12,7 @@ public interface TermVersionSummary {
 
     TermDocumentType getDocumentType();
 
-    long getVersionNumber();
+    String getVersion();
 
     LocalDate getEffectiveDate();
 
