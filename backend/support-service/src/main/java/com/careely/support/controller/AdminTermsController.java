@@ -1,5 +1,6 @@
 package com.careely.support.controller;
 
+import com.careely.jpa.pagination.PageRequests;
 import com.careely.spring.dto.response.ApiResponse;
 import com.careely.spring.error.enums.CommonApiErrorCode;
 import com.careely.spring.exception.ApiException;
@@ -12,6 +13,7 @@ import com.careely.support.security.CurrentAdminAuthorization;
 import com.careely.support.service.TermQueryService;
 import com.careely.support.service.TermRegistrationService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -52,8 +54,9 @@ public class AdminTermsController implements AdminTermsApi {
         @RequestParam(name = "page", defaultValue = "0") int page,
         @RequestParam(name = "size", defaultValue = "20") int size
     ) {
+        var pageable = PageRequests.of(page, size, Sort.unsorted());
         administrators.requireActiveAdmin(jwt);
-        var versions = queries.listTerms(page, size);
+        var versions = queries.listTerms(pageable);
         var items = versions.stream()
                 .map(version -> new TermListResponse.Item(version.getId(), version.getDocumentType(),
                         TermVersion.formatVersion(version.getVersionNumber()), version.getEffectiveDate(),

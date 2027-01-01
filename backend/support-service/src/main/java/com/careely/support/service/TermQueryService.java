@@ -1,9 +1,9 @@
 package com.careely.support.service;
 
-import com.careely.jpa.pagination.PageRequests;
 import com.careely.support.repository.TermVersionRepository;
 import com.careely.support.repository.TermVersionSummary;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,7 +19,7 @@ public class TermQueryService {
     }
 
     @Transactional(readOnly = true)
-    public Page<TermVersionSummary> listTerms(int page, int size) {
-        return versions.findAllProjectedBy(PageRequests.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
+    public Page<TermVersionSummary> listTerms(PageRequest pageable) {
+        return versions.findAllProjectedBy(pageable.withSort(Sort.by(Sort.Direction.DESC, "createdAt", "id")));
     }
 }
