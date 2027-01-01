@@ -21,7 +21,7 @@ import org.apache.kafka.common.errors.TimeoutException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -51,6 +51,7 @@ import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -97,6 +98,9 @@ class MemberProfileCreationIntegrationTest {
 
     @MockitoSpyBean
     private MemberProfileCreationRepository repository;
+
+    @MockitoSpyBean
+    private MemberProfileCreationListener listener;
 
     @Autowired
     private ConsumerFactory<String, String> consumers;
@@ -214,21 +218,24 @@ class MemberProfileCreationIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {1, 2})
-    void missingRequiredNicknameOrUnsupportedVersionGoesToDlt(int version) throws Exception {
-        long eventId = 240 + version;
-        long userId = 210 + version;
-        long subsequentEventId = 220 + version;
+    @CsvSource({"241, 1,", "242, 2, 면접연습생", "243, 1, 가"})
+    void invalidEventsGoToDltWithoutRetry(long eventId, int version, String nickname) throws Exception {
+        long userId = eventId + 10;
+        long subsequentEventId = eventId + 20;
+        String key = Long.toString(userId);
+        String nicknameField = nickname == null ? "" : ", \"nickname\": \"%s\"".formatted(nickname);
+        String payload = """
+            {"event_id":%d,"schema_version":%d,"occurred_at":"2027-01-01T00:00:00Z","userId":%d%s}
+            """.formatted(eventId, version, userId, nicknameField);
         long deadLetterOffset = deadLetterEndOffset();
-        sendRecord(Long.toString(userId), """
-            {"event_id":%d,"schema_version":%d,"occurred_at":"2027-01-01T00:00:00Z","userId":%d}
-            """.formatted(eventId, version, userId));
-        send(subsequentEventId, 230 + version, 1);
+        sendRecord(key, payload);
+        send(subsequentEventId, userId + 20, 1);
 
         await().atMost(15, TimeUnit.SECONDS).untilAsserted(() ->
             assertThat(eventCount(subsequentEventId)).isOne()
         );
         assertDeadLetter(deadLetterOffset, eventId, userId);
+        verify(listener).onProfileCreationRequested(payload, key);
         assertThat(profileCount(userId)).isZero();
         assertThat(eventCount(eventId)).isZero();
     }
