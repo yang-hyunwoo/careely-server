@@ -74,8 +74,10 @@ class ServletSecurityErrorHandlerTests {
                 .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"))
                 .andExpect(jsonPath("$.message").value("로그인이 필요합니다."));
 
-        assertTrue(output.getOut().contains("requestId=careely-test-401 method=GET path=/protected status=401 elapsedMs="));
+        assertTrue(output.getOut().contains(
+            "requestId=careely-test-401 method=GET path=<unmatched> status=401 elapsedMs="));
         assertFalse(output.getOut().contains("not-for-http-logs"));
+        assertFalse(output.getOut().contains("path=/protected"));
     }
 
     @Test
@@ -147,7 +149,31 @@ class ServletSecurityErrorHandlerTests {
                 .andExpect(jsonPath("$.errCode").value("FORBIDDEN"))
                 .andExpect(jsonPath("$.message").value("접근 권한이 없습니다."));
 
-        assertTrue(output.getOut().contains("requestId=careely-test-403 method=GET path=/admin status=403 elapsedMs="));
+        assertTrue(output.getOut().contains(
+            "requestId=careely-test-403 method=GET path=<unmatched> status=403 elapsedMs="));
+        assertFalse(output.getOut().contains("path=/admin"));
+    }
+
+    @Test
+    @WithMockUser
+    void logsUnmatchedRequestWithoutItsOriginalPath(CapturedOutput output) throws Exception {
+        mvc.perform(get("/not-a-route/private-segment").header("X-Request-ID", "careely-test-404"))
+                .andExpect(status().isNotFound());
+
+        assertTrue(output.getOut().contains(
+            "requestId=careely-test-404 method=GET path=<unmatched> status=404 elapsedMs="));
+        assertFalse(output.getOut().contains("path=/not-a-route/private-segment"));
+    }
+
+    @Test
+    @WithMockUser
+    void logsMatchedTemplateWithoutPathParameter(CapturedOutput output) throws Exception {
+        mvc.perform(get("/protected/private-segment").header("X-Request-ID", "careely-test-200"))
+                .andExpect(status().isOk());
+
+        assertTrue(output.getOut().contains(
+            "requestId=careely-test-200 method=GET path=/protected/{id} status=200 elapsedMs="));
+        assertFalse(output.getOut().contains("path=/protected/private-segment"));
     }
 
     /**
@@ -199,7 +225,7 @@ class ServletSecurityErrorHandlerTests {
     @RestController
     static class ProtectedController {
 
-        @GetMapping("/protected")
+        @GetMapping({"/protected", "/protected/{id}"})
         String getProtectedResource() {
             return "protected";
         }

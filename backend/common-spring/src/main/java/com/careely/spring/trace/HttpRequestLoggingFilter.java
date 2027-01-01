@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerMapping;
+import org.springframework.web.servlet.resource.ResourceHttpRequestHandler;
 
 /** Servlet 요청의 상태와 처리 시간을 요청 ID와 함께 기록한다. */
 public final class HttpRequestLoggingFilter extends OncePerRequestFilter {
@@ -38,13 +39,18 @@ public final class HttpRequestLoggingFilter extends OncePerRequestFilter {
                 : HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
             long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
             log.info("requestId={} method={} path={} status={} elapsedMs={}",
-                requestId, safeMetadata(request.getMethod()), path(request), status, elapsedMs);
+                requestId, safeMetadata(request.getMethod()), path(request, status), status, elapsedMs);
         }
     }
 
-    private static String path(HttpServletRequest request) {
+    private static String path(HttpServletRequest request, int status) {
         Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-        return safeMetadata(pattern == null ? request.getRequestURI() : pattern.toString());
+        Object handler = request.getAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE);
+        if (pattern == null || (status == HttpServletResponse.SC_NOT_FOUND
+                && handler instanceof ResourceHttpRequestHandler)) {
+            return "<unmatched>";
+        }
+        return safeMetadata(pattern.toString());
     }
 
     private static String safeMetadata(String value) {
