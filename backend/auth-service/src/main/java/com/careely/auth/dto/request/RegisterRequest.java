@@ -28,7 +28,11 @@ public record RegisterRequest(
         String nickname,
         @NotBlank
         @Size(min = 8, max = 128)
-        @Schema(description = "비밀번호", minLength = 8, maxLength = 128, accessMode = Schema.AccessMode.WRITE_ONLY,
+        @jakarta.validation.constraints.Pattern(
+                regexp = "(?s)\\A(?=.*[A-Za-z])(?=.*[0-9])(?=.*[\\p{P}\\p{S}]).*\\z",
+                message = "{auth.signup.password.composition}")
+        @Schema(description = "비밀번호. 영문·숫자·특수문자를 각각 하나 이상 포함",
+                minLength = 8, maxLength = 128, accessMode = Schema.AccessMode.WRITE_ONLY,
                 requiredMode = Schema.RequiredMode.REQUIRED)
         String password,
         @NotBlank

@@ -81,7 +81,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Auth 가입과 앱·웹 로그인 및 outbox의 HTTP·DB 계약을 검증한다.
  */
 @SpringBootTest(properties = {
-    "careely.auth.consent.age-confirmation-version=v1",
+    "careely.auth.consent.age-confirmation-version=",
     "careely.auth.internal-service-token=auth-internal-token-test-value-0001"
 })
 @ActiveProfiles("test")
@@ -95,7 +95,7 @@ class AuthAccountHttpTest {
     private static final String APP_REFRESH = "/api/auth/v1/app/refresh";
     private static final String WEB_REFRESH = "/api/auth/v1/web/refresh";
     private static final String TOPIC = "member-profile-creation-requested";
-    private static final String PASSWORD = "테스트 비밀번호123";
+    private static final String PASSWORD = "테스트 비밀번호A123★";
 
     @Autowired
     private MockMvc mvc;
@@ -177,6 +177,33 @@ class AuthAccountHttpTest {
         assertThat(accounts.findByEmail("invalid-nickname@example.com")).isEmpty();
     }
 
+    @ParameterizedTest(name = "{0}이 없는 비밀번호")
+    @CsvSource({"영문, 비밀번호1234★", "숫자, Password★", "특수문자, Password123"})
+    void rejectsSignupPasswordMissingRequiredCharacter(String missingCharacter, String password) throws Exception {
+        String email = "invalid-password@example.com";
+        mvc.perform(post("/api/auth/v1/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(registration(email).replace(PASSWORD, password)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.data[0].field").value("password"))
+                .andExpect(jsonPath("$.data[0].message").value("비밀번호에 영문, 숫자, 특수문자를 모두 포함해 주세요."));
+
+        assertThat(accounts.findByEmail(email)).isEmpty();
+    }
+
+    @Test
+    void rejectsSignupPasswordsOutsideLengthLimits() throws Exception {
+        String email = "invalid-password-length@example.com";
+        for (String password : List.of("A1!abcd", "A1!" + "a".repeat(126))) {
+            mvc.perform(post("/api/auth/v1/register").contentType(MediaType.APPLICATION_JSON)
+                            .content(registration(email).replace(PASSWORD, password)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"))
+                    .andExpect(jsonPath("$.data[?(@.field == 'password')]").isNotEmpty());
+        }
+        assertThat(accounts.findByEmail(email)).isEmpty();
+    }
+
     @Test
     void concurrentSignupsWithTheSameNicknameReturnOneConflict() throws Exception {
         var checked = new CountDownLatch(2);
@@ -230,6 +257,9 @@ class AuthAccountHttpTest {
         mvc.perform(get("/api/auth/v1/registration-consents"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data[0].type").value("AGE_14_CONFIRMATION"))
+                .andExpect(jsonPath("$.data[0].version").value("v1"))
+                .andExpect(jsonPath("$.data[0].body").value("만 14세 이상입니다."))
                 .andExpect(jsonPath("$.data[3].version").value("v1.10"));
 
         String oldConsent = "\"PRIVACY_COLLECTION_CONSENT\", \"documentVersion\":\"v1\"";

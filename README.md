@@ -45,7 +45,7 @@ Auth는 Redis와 Kafka 연결에 공통 환경변수를 사용합니다. 해당 
 | Auth PostgreSQL | `AUTH_DB_URL`, `AUTH_DB_USERNAME`, `AUTH_DB_PASSWORD` |
 | 로그인 제한 Redis | 공통 `REDIS_HOST`, `REDIS_PORT`. 필요 시 `REDIS_PASSWORD`, `REDIS_SSL_ENABLED`를 설정합니다. |
 | Member 이벤트 Kafka | 공통 `KAFKA_BOOTSTRAP_SERVERS`. `member-profile-creation-requested` 토픽을 준비합니다. |
-| 회원가입 연령 확인 버전과 약관 조회 | `AUTH_AGE_CONFIRMATION_VERSION`, `SUPPORT_SERVICE_URL` |
+| 회원가입 연령 확인 버전과 약관 조회 | `AUTH_AGE_CONFIRMATION_VERSION` (선택, 기본 `v1`), `SUPPORT_SERVICE_URL` |
 
 Auth를 시작하기 전에 활성 키 ID(`AUTH_JWT_ACTIVE_KID`), 공개키만 담은 JWKS JSON(`AUTH_JWT_PUBLIC_JWKS_JSON`), 같은 키 ID에 대응하는 RSA 개인키를 설정합니다. 개인키는 PKCS#8 DER 바이트를 Base64로 인코딩한 값입니다. 키 설정이 없거나 활성 키 쌍이 일치하지 않으면 시작이 실패합니다.
 
