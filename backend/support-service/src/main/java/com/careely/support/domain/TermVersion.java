@@ -30,6 +30,7 @@ public class TermVersion {
 
     @Getter
     private long versionNumber;
+    @Getter
     private String bodyHtml;
     @Getter
     private LocalDate effectiveDate;
@@ -79,11 +80,20 @@ public class TermVersion {
     }
 
     public void requirePublishable() {
-        if (status != TermStatus.DRAFT) {
-            throw new TermPublicationException(TermPublicationException.Reason.NOT_DRAFT);
-        }
+        requireDraft();
         if (bodyHtml.isBlank()) {
             throw new TermPublicationException(TermPublicationException.Reason.EMPTY_BODY);
+        }
+    }
+
+    public void reviseDraftBody(String bodyHtml) {
+        requireDraft();
+        this.bodyHtml = Objects.requireNonNull(bodyHtml, "bodyHtml");
+    }
+
+    private void requireDraft() {
+        if (status != TermStatus.DRAFT) {
+            throw new TermPublicationException(TermPublicationException.Reason.NOT_DRAFT);
         }
     }
 
