@@ -10,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -62,8 +61,7 @@ class SupportSecurityTest {
 
     private static final String REQUEST_ID = "terms-admin-123";
     private static final String INTERNAL_TOKEN = "support-internal-token-test-value-001";
-    private static final String ADMIN_TERMS_PATH = "/api/support/admin/terms";
-    private static final String VERSIONED_ADMIN_TERMS_PATH = "/api/support/v1/admin/terms";
+    private static final String ADMIN_TERMS_PATH = "/api/support/v1/admin/terms";
     private static final String PUBLISH_DRAFT_PATH = ADMIN_TERMS_PATH + "/{id}/publish";
 
     @Autowired
@@ -78,39 +76,38 @@ class SupportSecurityTest {
     @MockitoBean
     private TermVersionRepository versions;
 
-    @ParameterizedTest
-    @ValueSource(strings = {ADMIN_TERMS_PATH, VERSIONED_ADMIN_TERMS_PATH})
-    void listsTermsForCurrentAdmin(String termsPath) throws Exception {
+    @Test
+    void listsTermsForCurrentAdmin() throws Exception {
         allowCurrentAdmin();
         given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
-        given(versions.findAllProjectedBy(PageRequest.of(0, 20, Sort.Direction.DESC, "createdAt", "id")))
-                .willReturn(Page.empty());
+        var pageable = PageRequest.of(0, 20, Sort.Direction.DESC, "createdAt", "id");
+        given(versions.findAllProjectedBy(pageable)).willReturn(Page.empty(pageable));
 
-        mvc.perform(get(termsPath).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+        mvc.perform(get(ADMIN_TERMS_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
                         .header("X-Request-ID", REQUEST_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.httpCode").value(200))
                 .andExpect(jsonPath("$.timestamp").value(endsWith("Z")))
                 .andExpect(jsonPath("$.data.items").isEmpty())
                 .andExpect(jsonPath("$.data.page").value(0))
+                .andExpect(jsonPath("$.data.size").value(20))
                 .andExpect(jsonPath("$.data.totalElements").value(0));
         auth.verify();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {ADMIN_TERMS_PATH, VERSIONED_ADMIN_TERMS_PATH})
-    void rejectsUnauthorizedTermsListRequests(String termsPath) throws Exception {
+    @Test
+    void rejectsUnauthorizedTermsListRequests() throws Exception {
         given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
         given(jwtDecoder.decode("user-token")).willReturn(accessJwt("user-token", "USER"));
 
-        mvc.perform(get(termsPath)).andExpect(status().isUnauthorized());
-        mvc.perform(get(termsPath).header(HttpHeaders.AUTHORIZATION, "Bearer user-token"))
+        mvc.perform(get(ADMIN_TERMS_PATH)).andExpect(status().isUnauthorized());
+        mvc.perform(get(ADMIN_TERMS_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer user-token"))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(versions);
     }
 
     @ParameterizedTest
-    @CsvSource({"-1, 20", "0, 101", "2147483647, 2"})
+    @CsvSource({"invalid, 20", "-1, 20", "0, 101", "2147483647, 2"})
     void rejectsInvalidTermsPage(String page, String size) throws Exception {
         given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
 
@@ -131,10 +128,9 @@ class SupportSecurityTest {
         auth.reset();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {ADMIN_TERMS_PATH, VERSIONED_ADMIN_TERMS_PATH})
-    void returnsUnauthorizedWithoutBearerToken(String termsPath) throws Exception {
-        mvc.perform(post(termsPath))
+    @Test
+    void returnsUnauthorizedWithoutBearerToken() throws Exception {
+        mvc.perform(post(ADMIN_TERMS_PATH))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"));
     }
@@ -148,26 +144,24 @@ class SupportSecurityTest {
                 .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {ADMIN_TERMS_PATH, VERSIONED_ADMIN_TERMS_PATH})
-    void returnsForbiddenForUser(String termsPath) throws Exception {
+    @Test
+    void returnsForbiddenForUser() throws Exception {
         given(jwtDecoder.decode("user-token")).willReturn(accessJwt("user-token", "USER"));
 
-        mvc.perform(post(termsPath).header(HttpHeaders.AUTHORIZATION, "Bearer user-token"))
+        mvc.perform(post(ADMIN_TERMS_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer user-token"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.errCode").value("FORBIDDEN"));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {ADMIN_TERMS_PATH, VERSIONED_ADMIN_TERMS_PATH})
-    void registersDraftForAdmin(String termsPath) throws Exception {
+    @Test
+    void registersDraftForAdmin() throws Exception {
         allowCurrentAdmin();
         given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
         LocalDate effectiveDate = LocalDate.of(2027, 1, 1);
         given(registrations.registerTerms(TermDocumentType.TERMS, "", effectiveDate, false, 1L))
                 .willReturn(new TermVersion(TermDocumentType.TERMS, 0, "", effectiveDate, 1L, Instant.now()));
 
-        mvc.perform(post(termsPath)
+        mvc.perform(post(ADMIN_TERMS_PATH)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
                         .header("X-Request-ID", REQUEST_ID)
                         .header("X-Internal-Token", "untrusted-client-value")
@@ -200,31 +194,29 @@ class SupportSecurityTest {
                 .andExpect(jsonPath("$.timestamp").value(endsWith("Z")));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {ADMIN_TERMS_PATH, VERSIONED_ADMIN_TERMS_PATH})
-    void documentsAdminRegistrationContract(String termsPath) throws Exception {
+    @Test
+    void documentsAdminRegistrationContract() throws Exception {
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.paths['" + termsPath + "'].get.responses['200'].content.*.schema['$ref']")
+                .andExpect(jsonPath("$.paths['" + ADMIN_TERMS_PATH + "'].get.responses['200'].content.*.schema['$ref']")
                         .value(hasItem("#/components/schemas/ResponseTermListResponse")))
-                .andExpect(jsonPath("$.paths['" + termsPath + "'].post.responses['201']").exists())
-                .andExpect(jsonPath("$.paths['" + termsPath + "/{id}/publish'].post.responses['200']").exists())
+                .andExpect(jsonPath("$.paths['" + ADMIN_TERMS_PATH + "'].post.responses['201']").exists())
+                .andExpect(jsonPath("$.paths['" + PUBLISH_DRAFT_PATH + "'].post.responses['200']").exists())
+                .andExpect(jsonPath("$.paths['/api/support/admin/terms']").doesNotExist())
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {ADMIN_TERMS_PATH, VERSIONED_ADMIN_TERMS_PATH})
-    void requiresAdminToPublishDraft(String termsPath) throws Exception {
+    @Test
+    void requiresAdminToPublishDraft() throws Exception {
         given(jwtDecoder.decode("user-token")).willReturn(accessJwt("user-token", "USER"));
 
-        mvc.perform(post(termsPath + "/{id}/publish", 1)).andExpect(status().isUnauthorized());
-        mvc.perform(post(termsPath + "/{id}/publish", 1).header(HttpHeaders.AUTHORIZATION, "Bearer user-token"))
+        mvc.perform(post(PUBLISH_DRAFT_PATH, 1)).andExpect(status().isUnauthorized());
+        mvc.perform(post(PUBLISH_DRAFT_PATH, 1).header(HttpHeaders.AUTHORIZATION, "Bearer user-token"))
                 .andExpect(status().isForbidden());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {ADMIN_TERMS_PATH, VERSIONED_ADMIN_TERMS_PATH})
-    void publishesDraftWithExistingVersion(String termsPath) throws Exception {
+    @Test
+    void publishesDraftWithExistingVersion() throws Exception {
         allowCurrentAdmin();
         given(jwtDecoder.decode("admin-token")).willReturn(accessJwt("admin-token", "ADMIN"));
         Instant now = Instant.now();
@@ -232,7 +224,7 @@ class SupportSecurityTest {
         draft.publish(now);
         given(registrations.publishDraft(1L)).willReturn(draft);
 
-        mvc.perform(post(termsPath + "/{id}/publish", 1).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+        mvc.perform(post(PUBLISH_DRAFT_PATH, 1).header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
                         .header("X-Request-ID", REQUEST_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.httpCode").value(200))

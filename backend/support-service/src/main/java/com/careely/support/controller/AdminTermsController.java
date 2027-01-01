@@ -4,10 +4,10 @@ import com.careely.jpa.pagination.PageRequests;
 import com.careely.spring.dto.response.Response;
 import com.careely.spring.error.enums.CommonApiErrorCode;
 import com.careely.support.controller.docs.AdminTermsApi;
-import com.careely.support.domain.TermVersion;
 import com.careely.support.dto.request.TermRegistrationRequest;
 import com.careely.support.dto.response.TermListResponse;
 import com.careely.support.dto.response.TermRegistrationResponse;
+import com.careely.support.dto.response.mapper.AdminTermsResponseMapper;
 import com.careely.support.security.CurrentAdminAuthorization;
 import com.careely.support.service.TermQueryService;
 import com.careely.support.service.TermRegistrationService;
@@ -18,7 +18,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,11 +25,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /** 관리자 약관 조회, 등록 및 게시 요청을 처리한다. */
 @RestController
-@RequestMapping({"/api/support/admin/terms", "/api/support/v1/admin/terms"})
+@RequestMapping("/api/support/v1/admin/terms")
 @RequiredArgsConstructor
 public class AdminTermsController implements AdminTermsApi {
 
@@ -47,14 +45,8 @@ public class AdminTermsController implements AdminTermsApi {
     ) {
         var pageable = PageRequests.of(page, size, Sort.unsorted());
         administrators.requireActiveAdmin(jwt);
-        var versions = queries.listTerms(pageable);
-        var items = versions.stream()
-                .map(version -> new TermListResponse.Item(version.getId(), version.getDocumentType(),
-                        TermVersion.formatVersion(version.getVersionNumber()), version.getEffectiveDate(),
-                        version.getStatus(), version.getCreatedAt()))
-                .toList();
-        return Response.ok("약관 목록을 조회했습니다.",
-                new TermListResponse(items, page, size, versions.getTotalElements(), versions.hasNext()));
+        var response = AdminTermsResponseMapper.toListResponse(queries.listTerms(pageable));
+        return Response.ok("약관 목록을 조회했습니다.", response);
     }
 
     @Override
@@ -67,9 +59,9 @@ public class AdminTermsController implements AdminTermsApi {
             return Response.error(CommonApiErrorCode.INVALID_REQUEST, null);
         }
         Long administratorId = administrators.requireActiveAdmin(jwt);
-        TermVersion version = registrations.registerTerms(request.documentType(), request.bodyHtml(),
+        var version = registrations.registerTerms(request.documentType(), request.bodyHtml(),
                 request.effectiveDate(), request.publish(), administratorId);
-        return Response.create("약관 버전을 등록했습니다.", toResponse(version));
+        return Response.create("약관 버전을 등록했습니다.", AdminTermsResponseMapper.toRegistrationResponse(version));
     }
 
     @Override
@@ -82,17 +74,7 @@ public class AdminTermsController implements AdminTermsApi {
             return Response.error(CommonApiErrorCode.INVALID_REQUEST, null);
         }
         administrators.requireActiveAdmin(jwt);
-        TermVersion version = registrations.publishDraft(id);
-        return Response.update("약관 초안을 게시했습니다.", toResponse(version));
-    }
-
-    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    ResponseEntity<Response<Void>> handleInvalidParameterType() {
-        return Response.error(CommonApiErrorCode.INVALID_REQUEST, null);
-    }
-
-    private TermRegistrationResponse toResponse(TermVersion version) {
-        return new TermRegistrationResponse(version.getId(), version.getDocumentType(), version.getVersion(),
-                version.getEffectiveDate(), version.getStatus());
+        var version = registrations.publishDraft(id);
+        return Response.update("약관 초안을 게시했습니다.", AdminTermsResponseMapper.toRegistrationResponse(version));
     }
 }

@@ -122,13 +122,13 @@ Support는 Auth의 `GET /internal/auth/admin-access`에 내부 서비스 토큰,
 운영 DB 접속 정보는 `SUPPORT_DB_URL`, `SUPPORT_DB_USERNAME`, `SUPPORT_DB_PASSWORD`로 설정합니다.
 Auth에서 `AUTH_JWT_ISSUER` 또는 `AUTH_JWT_ACCESS_AUDIENCE`를 변경했다면 Support에도 같은 값을 설정합니다.
 
-관리자 Access JWT로 `POST /api/support/admin/terms`를 호출해 새 버전을 등록합니다.
+관리자 Access JWT로 `POST /api/support/v1/admin/terms`를 호출해 새 버전을 등록합니다.
 요청은 `documentType`(`TERMS`, `PRIVACY_POLICY`, `PRIVACY_COLLECTION_CONSENT`), `bodyHtml`,
 `effectiveDate`(`YYYY-MM-DD`), `publish`를 받습니다. 버전은 문서 종류마다 `v1.0`, `v1.1` 순으로 부여합니다.
 `publish=false`는 `DRAFT`를 저장합니다. `publish=true`는 즉시 `PUBLISHED`로 등록하고
 같은 종류의 기존 게시본을 `EXPIRED`로 변경합니다. 시행일은 문서에 표시하는 날짜입니다.
 
-저장한 초안은 관리자 Access JWT로 `POST /api/support/admin/terms/{id}/publish`를 호출해 게시합니다.
+저장한 초안은 관리자 Access JWT로 `POST /api/support/v1/admin/terms/{id}/publish`를 호출해 게시합니다.
 요청 본문은 필요 없으며, `id`는 등록 응답의 약관 버전 ID입니다. 초안의 버전과 시행일을 유지하고
 같은 문서 종류의 기존 게시본을 만료합니다. 이미 게시했거나 만료된 버전은 `409`를 반환합니다.
 
