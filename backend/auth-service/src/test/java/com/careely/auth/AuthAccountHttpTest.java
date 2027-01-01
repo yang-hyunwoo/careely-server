@@ -88,10 +88,10 @@ class AuthAccountHttpTest {
 
     private static final String INTERNAL_ADMIN_ACCESS = "/internal/auth/admin-access";
     private static final String INTERNAL_TOKEN = "auth-internal-token-test-value-0001";
-    private static final String APP_LOGIN = "/api/auth/app/login";
-    private static final String WEB_LOGIN = "/api/auth/web/login";
-    private static final String APP_REFRESH = "/api/auth/app/refresh";
-    private static final String WEB_REFRESH = "/api/auth/web/refresh";
+    private static final String APP_LOGIN = "/api/auth/v1/app/login";
+    private static final String WEB_LOGIN = "/api/auth/v1/web/login";
+    private static final String APP_REFRESH = "/api/auth/v1/app/refresh";
+    private static final String WEB_REFRESH = "/api/auth/v1/web/refresh";
     private static final String TOPIC = "member-profile-creation-requested";
     private static final String PASSWORD = "테스트 비밀번호123";
 
@@ -156,7 +156,7 @@ class AuthAccountHttpTest {
     void rejectsMissingAndInvalidSignupNicknames() throws Exception {
         String body = registration("invalid-nickname@example.com", "  면접연습생  ");
         for (String invalid : List.of("", "\"nickname\":\"a\",", "\"nickname\":\"abcdefghijklmnopqrstu\",")) {
-            mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+            mvc.perform(post("/api/auth/v1/register").contentType(MediaType.APPLICATION_JSON)
                             .content(body.replace("\"nickname\":\"  면접연습생  \",", invalid)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errCode").value("INVALID_REQUEST"));
@@ -174,10 +174,10 @@ class AuthAccountHttpTest {
         }).when(accounts).existsByNicknameClaim(anyString());
 
         try (var executor = Executors.newFixedThreadPool(2)) {
-            var first = executor.submit(() -> mvc.perform(post("/api/auth/register")
+            var first = executor.submit(() -> mvc.perform(post("/api/auth/v1/register")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(registration("nickname-first@example.com", "\u00A0Pilot\uFEFF"))).andReturn());
-            var second = executor.submit(() -> mvc.perform(post("/api/auth/register")
+            var second = executor.submit(() -> mvc.perform(post("/api/auth/v1/register")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(registration("nickname-second@example.com", "pilot"))).andReturn());
             var one = first.get(15, TimeUnit.SECONDS);
@@ -194,12 +194,12 @@ class AuthAccountHttpTest {
     void rejectsDuplicateEmailAndInvalidConsent() throws Exception {
         register("duplicate@example.com");
 
-        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/auth/v1/register").contentType(MediaType.APPLICATION_JSON)
                         .content(registration(" DUPLICATE@example.com ")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errCode").value("DUPLICATE_EMAIL"));
 
-        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/auth/v1/register").contentType(MediaType.APPLICATION_JSON)
                         .content(registration("invalid-consent@example.com").replace(
                                 "\"PRIVACY\", \"documentVersion\":\"v1\"", "\"PRIVACY\", \"documentVersion\":\"old\"")))
                 .andExpect(status().isBadRequest())
@@ -214,12 +214,27 @@ class AuthAccountHttpTest {
         doThrow(new IllegalStateException("outbox unavailable")).when(outbox)
                 .save(any(MemberProfileCreationRequested.class));
 
-        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/auth/v1/register").contentType(MediaType.APPLICATION_JSON)
                         .content(registration("rollback@example.com")))
                 .andExpect(status().isInternalServerError());
 
         assertThat(accounts.existsByEmail("rollback@example.com")).isFalse();
         assertThat(consents.count()).isEqualTo(consentCount);
+    }
+
+    @Test
+    void unversionedBusinessRoutesAreNotMappedEvenWithValidAccessToken() throws Exception {
+        String email = "unversioned-paths@example.com";
+        register(email);
+        String bearer = "Bearer " + appLoginTokens(email).path("accessToken").asString();
+
+        for (String path : List.of("/api/auth/me", "/api/auth/csrf")) {
+            mvc.perform(get(path).header("Authorization", bearer)).andExpect(status().isNotFound());
+        }
+        for (String path : List.of("/api/auth/register", "/api/auth/app/login", "/api/auth/web/login",
+                "/api/auth/app/refresh", "/api/auth/web/refresh")) {
+            mvc.perform(post(path).header("Authorization", bearer)).andExpect(status().isNotFound());
+        }
     }
 
     @Test
@@ -246,12 +261,14 @@ class AuthAccountHttpTest {
                 .andExpect(status().isForbidden());
         var csrf = mvc.perform(get(base + "/csrf")).andExpect(status().isOk()).andReturn();
         Cookie csrfCookie = csrf.getResponse().getCookie("careely-xsrf");
+        assertThat(csrfCookie.getPath()).isEqualTo("/");
         String csrfToken = body(csrf).path("data").path("token").asString();
         var webLogin = mvc.perform(post(base + "/web/login").contentType(MediaType.APPLICATION_JSON)
                         .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfToken).content(credentials(email, PASSWORD)))
                 .andExpect(status().isOk()).andExpect(header().string("Set-Cookie", containsString("HttpOnly")))
                 .andExpect(jsonPath("$.data.refreshToken").doesNotExist()).andReturn();
         Cookie refresh = webLogin.getResponse().getCookie("careely-refresh");
+        assertThat(refresh.getPath()).isEqualTo("/");
         mvc.perform(post(base + "/web/refresh").cookie(refresh, csrfCookie))
                 .andExpect(status().isForbidden());
         mvc.perform(post(base + "/web/refresh").cookie(refresh, csrfCookie)
@@ -295,7 +312,7 @@ class AuthAccountHttpTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.errCode").value("FORBIDDEN"));
 
-        var csrf = mvc.perform(get("/api/auth/csrf"))
+        var csrf = mvc.perform(get("/api/auth/v1/csrf"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Set-Cookie", containsString("HttpOnly")))
                 .andReturn();
@@ -442,7 +459,7 @@ class AuthAccountHttpTest {
     void webRefreshRejectsMissingOrMismatchedCsrfAndRotatesOnlyTheCookie() throws Exception {
         String email = "web-refresh@example.com";
         register(email);
-        var csrf = mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk()).andReturn();
+        var csrf = mvc.perform(get("/api/auth/v1/csrf")).andExpect(status().isOk()).andReturn();
         Cookie csrfCookie = csrf.getResponse().getCookie("careely-xsrf");
         String csrfToken = body(csrf).path("data").path("token").asString();
         var login = mvc.perform(post(WEB_LOGIN).contentType(MediaType.APPLICATION_JSON)
@@ -540,7 +557,7 @@ class AuthAccountHttpTest {
         String accessToken = appLoginTokens(email).path("accessToken").asString();
         clearInvocations(accounts);
 
-        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + accessToken))
+        mvc.perform(get("/api/auth/v1/me").header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.accountId").value(accountId))
                 .andExpect(jsonPath("$.data.email").value(email))
@@ -553,14 +570,14 @@ class AuthAccountHttpTest {
     void currentAccountRejectsMissingRefreshAndOutdatedAccessTokens() throws Exception {
         String email = "current-account-invalid@example.com";
         long accountId = register(email);
-        mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/auth/v1/me")).andExpect(status().isUnauthorized());
 
         for (String token : List.of(
                 tokens.createRefreshToken(accountId, AuthRole.USER, 0),
                 tokens.createAccessToken(accountId, AuthRole.USER, 1),
                 tokens.createAccessToken(accountId, AuthRole.ADMIN, 0)
         )) {
-            mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
+            mvc.perform(get("/api/auth/v1/me").header("Authorization", "Bearer " + token))
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"));
         }
@@ -575,7 +592,7 @@ class AuthAccountHttpTest {
         String accessToken = tokens.createAccessToken(accountId, AuthRole.ADMIN, 0);
         String bearer = "Bearer " + accessToken;
 
-        mvc.perform(get("/api/auth/me").header("Authorization", bearer))
+        mvc.perform(get("/api/auth/v1/me").header("Authorization", bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.role").value("ADMIN"));
 
@@ -585,7 +602,7 @@ class AuthAccountHttpTest {
 
         changeAuthenticationState(accountId, role, status);
 
-        mvc.perform(get("/api/auth/me").header("Authorization", bearer))
+        mvc.perform(get("/api/auth/v1/me").header("Authorization", bearer))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"));
         mvc.perform(get(INTERNAL_ADMIN_ACCESS).header("Authorization", bearer)
@@ -721,7 +738,7 @@ class AuthAccountHttpTest {
     }
 
     private long register(String email, String nickname) throws Exception {
-        var response = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+        var response = mvc.perform(post("/api/auth/v1/register").contentType(MediaType.APPLICATION_JSON)
                         .content(registration(email, nickname)))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.resultCode").value("SUCCESS"))

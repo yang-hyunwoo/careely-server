@@ -38,7 +38,7 @@ public class MemberSecurityConfiguration {
             .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(requests -> requests
                 .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/members/me/profile-readiness").hasAnyRole("USER", "ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/members/v1/me/profile-readiness").hasAnyRole("USER", "ADMIN")
                 .anyRequest().denyAll())
             .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(errors).accessDeniedHandler(errors))
             .oauth2ResourceServer(oauth -> oauth

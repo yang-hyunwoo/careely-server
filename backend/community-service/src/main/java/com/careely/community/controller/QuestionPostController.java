@@ -26,7 +26,7 @@ import java.util.List;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping({"/api/community/question-posts", "/api/community/v1/question-posts"})
+@RequestMapping("/api/community/v1/question-posts")
 public class QuestionPostController implements QuestionPostApi {
 
     private final QuestionPostService posts;

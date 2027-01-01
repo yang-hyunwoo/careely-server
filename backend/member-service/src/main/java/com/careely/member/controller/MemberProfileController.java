@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/api/members/me")
+@RequestMapping("/api/members/v1/me")
 public class MemberProfileController implements MemberProfileApi {
 
     private final MemberProfileReadinessService readiness;

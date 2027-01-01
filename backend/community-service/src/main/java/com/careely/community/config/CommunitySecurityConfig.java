@@ -39,13 +39,10 @@ public class CommunitySecurityConfig {
             .authorizeHttpRequests(requests -> requests
                 .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                 .requestMatchers(HttpMethod.GET, "/v3/api-docs/**", "/scalar", "/scalar/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.GET, "/api/community/question-posts",
-                    "/api/community/question-posts/{id}", "/api/community/v1/question-posts",
+                .requestMatchers(HttpMethod.GET, "/api/community/v1/question-posts",
                     "/api/community/v1/question-posts/{id}").permitAll()
-                .requestMatchers("/api/admin/community/question-posts/**",
-                    "/api/community/v1/admin/question-posts/**").hasRole("ADMIN")
-                .requestMatchers("/api/community/question-posts/**",
-                    "/api/community/v1/question-posts/**").hasAnyRole("USER", "ADMIN")
+                .requestMatchers("/api/community/v1/admin/question-posts/**").hasRole("ADMIN")
+                .requestMatchers("/api/community/v1/question-posts/**").hasAnyRole("USER", "ADMIN")
                 .anyRequest().denyAll())
             .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(errors).accessDeniedHandler(errors))
             .oauth2ResourceServer(oauth -> oauth

@@ -2,8 +2,7 @@ package com.careely.community;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -44,7 +43,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class QuestionPostIntegrationTest {
 
-    private static final String POSTS = "/api/community/question-posts";
+    private static final String POSTS = "/api/community/v1/question-posts";
+    private static final String ADMIN_POSTS = "/api/community/v1/admin/question-posts";
     private static final GenericContainer<?> POSTGRES = new GenericContainer<>("postgres:17-alpine")
         .withEnv("POSTGRES_DB", "community")
         .withEnv("POSTGRES_USER", "community")
@@ -81,18 +81,14 @@ class QuestionPostIntegrationTest {
         POSTGRES.stop();
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "/api/community/question-posts, /api/admin/community/question-posts",
-        "/api/community/v1/question-posts, /api/community/v1/admin/question-posts"
-    })
-    void onlyAuthorCanPublishAndOnlyAdminCanHide(String postsPath, String adminPostsPath) throws Exception {
+    @Test
+    void onlyAuthorCanPublishAndOnlyAdminCanHide() throws Exception {
         String content = """
             {"title":"면접 질문","category":"BACKEND","questionText":"인덱스란 무엇인가요?"}
             """;
-        mvc.perform(post(postsPath).contentType("application/json").content(content))
+        mvc.perform(post(POSTS).contentType("application/json").content(content))
             .andExpect(status().isUnauthorized());
-        String response = mvc.perform(post(postsPath).with(actor(10L, "USER"))
+        String response = mvc.perform(post(POSTS).with(actor(10L, "USER"))
                 .contentType("application/json").content(content))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.httpCode").value(201))
@@ -104,93 +100,81 @@ class QuestionPostIntegrationTest {
             .andReturn().getResponse().getContentAsString();
         long id = json.readTree(response).path("data").path("id").asLong();
 
-        mvc.perform(get(postsPath + "/{id}", id)).andExpect(status().isNotFound());
-        mvc.perform(put(postsPath + "/{id}", id).with(actor(10L, "USER"))
+        mvc.perform(get(POSTS + "/{id}", id)).andExpect(status().isNotFound());
+        mvc.perform(put(POSTS + "/{id}", id).with(actor(10L, "USER"))
                 .contentType("application/json").content(content))
             .andExpect(status().isNoContent());
-        mvc.perform(post(postsPath + "/{id}/publish", id).with(actor(20L, "USER")))
+        mvc.perform(post(POSTS + "/{id}/publish", id).with(actor(20L, "USER")))
             .andExpect(status().isForbidden());
-        mvc.perform(post(postsPath + "/{id}/publish", id).with(actor(10L, "USER")))
+        mvc.perform(post(POSTS + "/{id}/publish", id).with(actor(10L, "USER")))
             .andExpect(status().isNoContent());
-        mvc.perform(post(postsPath + "/{id}/publish", id).with(actor(10L, "USER")))
+        mvc.perform(post(POSTS + "/{id}/publish", id).with(actor(10L, "USER")))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.httpCode").value(409))
             .andExpect(jsonPath("$.errCode").value("QUESTION_POST_STATE_CONFLICT"))
             .andExpect(jsonPath("$.errCodeMsg").value("현재 게시글 상태 또는 내용으로 요청을 처리할 수 없습니다."))
             .andExpect(jsonPath("$.timestamp").value(endsWith("Z")));
-        mvc.perform(get(postsPath + "/{id}", id))
+        mvc.perform(get(POSTS + "/{id}", id))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
-        mvc.perform(put(postsPath + "/{id}", id).with(actor(10L, "USER"))
+        mvc.perform(put(POSTS + "/{id}", id).with(actor(10L, "USER"))
                 .contentType("application/json").content(content))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.httpCode").value(409))
             .andExpect(jsonPath("$.errCode").value("QUESTION_POST_STATE_CONFLICT"))
             .andExpect(jsonPath("$.errCodeMsg").value("현재 게시글 상태 또는 내용으로 요청을 처리할 수 없습니다."))
             .andExpect(jsonPath("$.timestamp").value(endsWith("Z")));
-        mvc.perform(get(postsPath).param("category", "BACKEND"))
+        mvc.perform(get(POSTS).param("category", "BACKEND"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data[0].preview").value("인덱스란 무엇인가요?"));
 
-        mvc.perform(post(adminPostsPath + "/{id}/hide", id).with(actor(10L, "USER")))
+        mvc.perform(post(ADMIN_POSTS + "/{id}/hide", id).with(actor(10L, "USER")))
             .andExpect(status().isForbidden());
-        auth.expect(requestTo("http://auth.test/api/auth/me"))
+        auth.expect(requestTo("http://auth.test/api/auth/v1/me"))
             .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer access-30"))
             .andRespond(withSuccess("""
                 {"resultCode":"SUCCESS","httpCode":200,"message":"내 계정을 조회했습니다.",
                  "errCode":null,"errCodeMsg":null,"timestamp":"2026-12-31T00:00:00Z",
                  "data":{"accountId":30,"email":"admin@example.com","role":"ADMIN"}}
                 """, MediaType.APPLICATION_JSON));
-        mvc.perform(post(adminPostsPath + "/{id}/hide", id).with(actor(30L, "ADMIN")))
+        mvc.perform(post(ADMIN_POSTS + "/{id}/hide", id).with(actor(30L, "ADMIN")))
             .andExpect(status().isNoContent());
-        mvc.perform(get(postsPath + "/{id}", id)).andExpect(status().isNotFound());
+        mvc.perform(get(POSTS + "/{id}", id)).andExpect(status().isNotFound());
 
-        mvc.perform(delete(postsPath + "/{id}", id).with(actor(10L, "USER")))
+        mvc.perform(delete(POSTS + "/{id}", id).with(actor(10L, "USER")))
             .andExpect(status().isNoContent());
-        mvc.perform(delete(postsPath + "/{id}", id).with(actor(10L, "USER")))
+        mvc.perform(delete(POSTS + "/{id}", id).with(actor(10L, "USER")))
             .andExpect(status().isNotFound());
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "/api/community/question-posts, /api/admin/community/question-posts",
-        "/api/community/v1/question-posts, /api/community/v1/admin/question-posts"
-    })
-    void returnsLocalizedValidationMessage(String postsPath, String adminPostsPath) throws Exception {
-        mvc.perform(get(postsPath).param("size", "101")).andExpect(status().isBadRequest());
+    @Test
+    void returnsLocalizedValidationMessage() throws Exception {
+        mvc.perform(get(POSTS).param("size", "101")).andExpect(status().isBadRequest());
         String content = "{\"title\":\"" + "가".repeat(201) + "\"}";
-        mvc.perform(post(postsPath).with(actor(10L, "USER")).contentType("application/json").content(content))
+        mvc.perform(post(POSTS).with(actor(10L, "USER")).contentType("application/json").content(content))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.data[0].field").value("title"))
             .andExpect(jsonPath("$.data[0].message").value("200자 이하여야 합니다."));
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "/api/community/question-posts, /api/admin/community/question-posts",
-        "/api/community/v1/question-posts, /api/community/v1/admin/question-posts"
-    })
-    void openApiRequiresAdminAndDocumentsBearerOnlyForProtectedOperations(String postsPath, String adminPostsPath) throws Exception {
+    @Test
+    void openApiRequiresAdminAndDocumentsBearerOnlyForProtectedOperations() throws Exception {
         mvc.perform(get("/v3/api-docs").with(actor(10L, "USER"))).andExpect(status().isForbidden());
         mvc.perform(get("/v3/api-docs").with(actor(30L, "ADMIN")))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.paths['" + postsPath + "'].get.security").doesNotExist())
-            .andExpect(jsonPath("$.paths['" + postsPath + "'].post.security[0].bearerAuth").isArray())
-            .andExpect(jsonPath("$.paths['" + adminPostsPath + "/{id}/hide'].post.responses['409']").exists());
+            .andExpect(jsonPath("$.paths['" + POSTS + "'].get.security").doesNotExist())
+            .andExpect(jsonPath("$.paths['" + POSTS + "'].post.security[0].bearerAuth").isArray())
+            .andExpect(jsonPath("$.paths['" + ADMIN_POSTS + "/{id}/hide'].post.responses['409']").exists());
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "/api/community/question-posts, /api/admin/community/question-posts",
-        "/api/community/v1/question-posts, /api/community/v1/admin/question-posts"
-    })
-    void preservesPublishedPostWhenAdministratorRoleWasRevoked(String postsPath, String adminPostsPath) throws Exception {
+    @Test
+    void preservesPublishedPostWhenAdministratorRoleWasRevoked() throws Exception {
         long id = createPublishedPost();
-        auth.expect(requestTo("http://auth.test/api/auth/me"))
+        auth.expect(requestTo("http://auth.test/api/auth/v1/me"))
             .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer access-31"))
             .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
 
-        mvc.perform(post(adminPostsPath + "/{id}/hide", id).with(actor(31L, "ADMIN")))
+        mvc.perform(post(ADMIN_POSTS + "/{id}/hide", id).with(actor(31L, "ADMIN")))
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.errCode").value("FORBIDDEN"));
 
@@ -198,18 +182,14 @@ class QuestionPostIntegrationTest {
         assertPostIsPublished(id);
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "/api/community/question-posts, /api/admin/community/question-posts",
-        "/api/community/v1/question-posts, /api/community/v1/admin/question-posts"
-    })
-    void preservesPublishedPostWhenAdministratorAccountWasSuspended(String postsPath, String adminPostsPath) throws Exception {
+    @Test
+    void preservesPublishedPostWhenAdministratorAccountWasSuspended() throws Exception {
         long id = createPublishedPost();
-        auth.expect(requestTo("http://auth.test/api/auth/me"))
+        auth.expect(requestTo("http://auth.test/api/auth/v1/me"))
             .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer access-32"))
             .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
 
-        mvc.perform(post(adminPostsPath + "/{id}/hide", id).with(actor(32L, "ADMIN")))
+        mvc.perform(post(ADMIN_POSTS + "/{id}/hide", id).with(actor(32L, "ADMIN")))
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.errCode").value("FORBIDDEN"));
 
@@ -217,22 +197,32 @@ class QuestionPostIntegrationTest {
         assertPostIsPublished(id);
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "/api/community/question-posts, /api/admin/community/question-posts",
-        "/api/community/v1/question-posts, /api/community/v1/admin/question-posts"
-    })
-    void preservesPublishedPostWhenAuthIsUnavailable(String postsPath, String adminPostsPath) throws Exception {
+    @Test
+    void preservesPublishedPostWhenAuthIsUnavailable() throws Exception {
         long id = createPublishedPost();
-        auth.expect(requestTo("http://auth.test/api/auth/me"))
+        auth.expect(requestTo("http://auth.test/api/auth/v1/me"))
             .andRespond(withStatus(HttpStatus.BAD_GATEWAY));
 
-        mvc.perform(post(adminPostsPath + "/{id}/hide", id).with(actor(33L, "ADMIN")))
+        mvc.perform(post(ADMIN_POSTS + "/{id}/hide", id).with(actor(33L, "ADMIN")))
             .andExpect(status().isServiceUnavailable())
             .andExpect(jsonPath("$.errCode").value("AUTH_ACCOUNT_CHECK_UNAVAILABLE"));
 
         auth.verify();
         assertPostIsPublished(id);
+    }
+
+    @Test
+    void unversionedPathsAreDeniedAndExcludedFromOpenApi() throws Exception {
+        mvc.perform(get("/api/community/question-posts").with(actor(10L, "USER")))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/community/question-posts/1/hide").with(actor(30L, "ADMIN")))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/v3/api-docs").with(actor(30L, "ADMIN")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.paths['/api/community/question-posts']").doesNotExist())
+            .andExpect(jsonPath("$.paths['/api/community/question-posts/{id}']").doesNotExist())
+            .andExpect(jsonPath("$.paths['/api/community/question-posts/{id}/publish']").doesNotExist())
+            .andExpect(jsonPath("$.paths['/api/admin/community/question-posts/{id}/hide']").doesNotExist());
     }
 
     private long createPublishedPost() throws Exception {

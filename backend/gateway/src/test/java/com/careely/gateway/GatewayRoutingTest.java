@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -55,16 +56,18 @@ class GatewayRoutingTest {
     @ParameterizedTest
     @CsvSource({
         "auth, /api/auth/.well-known/jwks.json",
-        "member, /api/members/me",
+        "member, /api/members/v1/me/profile-readiness",
         "resume, /api/resumes/42",
         "resume, /api/resume-experiences/42",
         "interview, /api/interviews/42",
         "interview, /api/interview-previews/42",
         "ai, /api/ai/jobs/42",
         "community, /api/notices/42",
-        "community, /api/community/questions/42",
+        "community, /api/community/v1/admin/question-posts/42",
         "community, /api/admin/reports",
-        "support, /api/support/tickets/42",         "auth, /api/auth/v1/me",         "community, /api/community/v1/question-posts/42",         "support, /api/support/v1/admin/terms"
+        "auth, /api/auth/v1/me",
+        "community, /api/community/v1/question-posts/42",
+        "support, /api/support/v1/admin/terms"
     })
     void routesRequestWithoutChangingItsTarget(String backend, String path) throws IOException, InterruptedException {
         String requestTarget = path + "?cursor=next%2Fpage";
@@ -77,6 +80,24 @@ class GatewayRoutingTest {
 
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).isEqualTo(backend + " " + requestTarget);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "/api/auth/me",
+        "/api/members/me/profile-readiness",
+        "/api/community/question-posts/42",
+        "/api/support/admin/terms"
+    })
+    void doesNotRouteUnversionedBusinessApi(String path) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + gatewayPort + path))
+                .timeout(Duration.ofSeconds(5))
+                .GET()
+                .build();
+
+        HttpResponse<Void> response = CLIENT.send(request, HttpResponse.BodyHandlers.discarding());
+
+        assertThat(response.statusCode()).isEqualTo(404);
     }
 
     private static void registerBackend(DynamicPropertyRegistry registry, String property, String backendName) {

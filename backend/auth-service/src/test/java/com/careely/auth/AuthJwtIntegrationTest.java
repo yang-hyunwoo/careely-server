@@ -95,18 +95,18 @@ class AuthJwtIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['" + JWKS_PATH + "'].get.responses['200']").exists())
                 .andExpect(jsonPath("$.components.schemas.JwksResponse.properties.keys").exists())
-                .andExpect(jsonPath("$.paths['/api/auth/me'].get.responses['200'].content").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/v1/me'].get.responses['200'].content").exists())
-                .andExpect(jsonPath("$.paths['/api/auth/v1/register'].post.responses['202'].content").exists())
-                .andExpect(jsonPath("$.paths['/api/auth/v1/web/refresh'].post.responses['200'].content").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/me']").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/auth/register']").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/auth/web/refresh']").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/auth/v1/.well-known/jwks.json']").doesNotExist())
                 .andExpect(jsonPath("$.components.schemas.CurrentAccountResponse.properties.accountId").exists())
-                .andExpect(jsonPath("$.paths['/api/auth/register'].post.responses['202'].content").exists())
-                .andExpect(jsonPath("$.paths['/api/auth/app/login'].post.responses['200'].content").exists())
-                .andExpect(jsonPath("$.paths['/api/auth/web/login'].post.responses['200'].content").exists())
-                .andExpect(jsonPath("$.paths['/api/auth/csrf'].get.responses['200'].content").exists())
-                .andExpect(jsonPath("$.paths['/api/auth/app/refresh'].post.responses['200'].content").exists())
-                .andExpect(jsonPath("$.paths['/api/auth/web/refresh'].post.responses['200'].content").exists());
+                .andExpect(jsonPath("$.paths['/api/auth/v1/register'].post.responses['202'].content").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/v1/app/login'].post.responses['200'].content").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/v1/web/login'].post.responses['200'].content").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/v1/csrf'].get.responses['200'].content").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/v1/app/refresh'].post.responses['200'].content").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/v1/web/refresh'].post.responses['200'].content").exists());
     }
 
     @Test

@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -41,6 +42,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
@@ -71,10 +74,14 @@ import static org.mockito.Mockito.reset;
 @DirtiesContext
 class MemberProfileCreationIntegrationTest {
 
-    private static final String READINESS = "/api/members/me/profile-readiness";
+    private static final String READINESS = "/api/members/v1/me/profile-readiness";
 
     @Autowired
     private MockMvc mvc;
+
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping requestMappings;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
@@ -167,6 +174,19 @@ class MemberProfileCreationIntegrationTest {
             .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"))
             .andExpect(jsonPath("$.errCodeMsg").value("로그인이 필요합니다."))
             .andExpect(jsonPath("$.timestamp").value(endsWith("Z")));
+    }
+
+    @Test
+    void onlyTheV1ReadinessRouteIsMapped() throws Exception {
+        String unversionedReadiness = "/api/members/me/profile-readiness";
+        assertThat(requestMappings.getHandlerMethods().keySet())
+            .flatExtracting(RequestMappingInfo::getPatternValues)
+            .contains(READINESS)
+            .doesNotContain(unversionedReadiness);
+
+        mockAccessToken("unversioned-member-access", 725, "USER");
+        mvc.perform(get(unversionedReadiness).header("Authorization", "Bearer unversioned-member-access"))
+            .andExpect(status().isForbidden());
     }
 
     private void mockAccessToken(String token, long userId, String role) {
