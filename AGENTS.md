@@ -147,6 +147,7 @@ public ResponseEntity<Response<Void>> password(
 - 서비스별 `controller.docs` 패키지에 기능 단위 `<Feature>Api` 인터페이스를 만들고 실제 Controller가 해당 인터페이스를 `implements`한다.
 - API 인터페이스에 `@Tag`, `@Operation`, `@ApiResponse`, 필요한 `@Parameter`, `@SecurityRequirement`를 선언한다. Controller에 같은 문서 어노테이션을 중복 작성하지 않는다.
 - 문서 인터페이스의 메서드 시그니처와 실제 Controller 구현을 일치시킨다.
+- Controller와 OpenAPI 문서 인터페이스의 HTTP 응답은 `ResponseEntity`로 반환한다. 공통 응답 본문은 `ResponseEntity<ApiResponse<T>>`, 본문이 없는 응답은 `ResponseEntity<Void>`를 사용한다. 표준에서 본문 형식을 정한 API는 해당 형식을 `ResponseEntity`로 감싼다. 기존 HTTP 상태 코드, 헤더와 본문 계약을 유지한다.
 - 인증이 필요한 API에만 `bearerAuth`를 표시한다. 토큰에서 얻는 사용자 ID, Principal 등 클라이언트가 보내지 않는 값은 문서에서 숨긴다.
 - 요약, 설명, 응답 코드 및 요청·응답 스키마는 실제 동작과 일치시킨다. repInn 예시의 정책·문구·오류 코드를 복사하지 않고 Careely 설계와 구현을 기준으로 작성한다.
 - API 요청·응답 DTO는 클래스와 노출되는 모든 필드에 `@Schema`를 선언한다.
