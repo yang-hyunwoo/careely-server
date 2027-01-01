@@ -18,6 +18,8 @@ import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -100,16 +102,19 @@ class MemberProfileCreationIntegrationTest {
     }
 
     @Test
-    void storesTheSignupNicknameAndDefaultImage() throws Exception {
-        long userId = 601;
-        send(602, userId, 1, ", \"nickname\": \"면접연습생\"");
+    void createsActiveProfileFromV1AuthEvent() throws Exception {
+        sendRecord("102", """
+            {"occurred_at":"2027-01-01T00:00:00Z","schema_version":1,"nickname":"테스트사용자","event_id":202,"userId":102}
+            """);
 
         await().atMost(15, TimeUnit.SECONDS).untilAsserted(() -> {
             var profile = jdbc.queryForMap(
-                "SELECT nickname, profile_image_id FROM member_profiles WHERE user_id = ?", userId);
+                "SELECT nickname, profile_image_id FROM member_profiles WHERE user_id = ?", 102L);
             assertThat(profile)
-                .containsEntry("nickname", "면접연습생")
+                .containsEntry("nickname", "테스트사용자")
                 .containsEntry("profile_image_id", 42L);
+            assertThat(profileStatus(102L)).isEqualTo("ACTIVE");
+            assertThat(eventCount(202)).isOne();
         });
     }
 
@@ -123,8 +128,8 @@ class MemberProfileCreationIntegrationTest {
         );
 
         jdbc.update("UPDATE member_profiles SET account_status = 'SUSPENDED' WHERE user_id = ?", userId);
-        long otherUserId = 101;
-        long secondEventId = 102;
+        long otherUserId = 111;
+        long secondEventId = 112;
         send(eventId, userId, 1);
         send(eventId, otherUserId, 1);
         send(secondEventId, userId, 1);
@@ -136,14 +141,17 @@ class MemberProfileCreationIntegrationTest {
         assertThat(eventCount(eventId)).isOne();
     }
 
-    @Test
-    void unsupportedVersionDoesNotCreateProfileAndConsumerContinues() throws Exception {
-        long eventId = 201;
-        long userId = 202;
-        long subsequentEventId = 203;
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void missingRequiredNicknameOrUnsupportedVersionGoesToDlt(int version) throws Exception {
+        long eventId = 240 + version;
+        long userId = 210 + version;
+        long subsequentEventId = 220 + version;
         long deadLetterOffset = deadLetterEndOffset();
-        send(eventId, userId, 2);
-        send(subsequentEventId, 204, 1);
+        sendRecord(Long.toString(userId), """
+            {"event_id":%d,"schema_version":%d,"occurred_at":"2027-01-01T00:00:00Z","userId":%d}
+            """.formatted(eventId, version, userId));
+        send(subsequentEventId, 230 + version, 1);
 
         await().atMost(15, TimeUnit.SECONDS).untilAsserted(() ->
             assertThat(eventCount(subsequentEventId)).isOne()
@@ -162,7 +170,7 @@ class MemberProfileCreationIntegrationTest {
         doAnswer(invocation -> {
             failures.incrementAndGet();
             throw new DataAccessResourceFailureException("Member DB temporarily unavailable");
-        }).when(repository).insertProfileIfAbsent(userId, null, 42L);
+        }).when(repository).insertProfileIfAbsent(userId, "면접연습생", 42L, "ACTIVE");
 
         try {
             send(eventId, userId, 1);
@@ -270,37 +278,38 @@ class MemberProfileCreationIntegrationTest {
         long userId = 402;
 
         transaction.executeWithoutResult(status -> {
-            profiles.createProfile(eventId, userId, null);
+            profiles.createProfile(eventId, userId, "면접연습생");
             status.setRollbackOnly();
         });
 
         assertThat(eventCount(eventId)).isZero();
         assertThat(profileCount(userId)).isZero();
-        profiles.createProfile(eventId, userId, null);
+        profiles.createProfile(eventId, userId, "면접연습생");
         assertThat(eventCount(eventId)).isOne();
         assertThat(profileCount(userId)).isOne();
     }
 
     private Void createAfterStart(CountDownLatch start, long eventId, long userId) throws InterruptedException {
         start.await();
-        profiles.createProfile(eventId, userId, null);
+        profiles.createProfile(eventId, userId, "면접연습생");
         return null;
     }
 
     private long send(long eventId, long userId, int version) throws Exception {
-        return send(eventId, userId, version, "");
-    }
-
-    private long send(long eventId, long userId, int version, String addedFields) throws Exception {
         String payload = """
             {
               "event_id": %d,
               "schema_version": %d,
               "occurred_at": "2026-12-30T10:00:00Z",
-              "userId": %d%s
+              "userId": %d,
+              "nickname": "면접연습생"
             }
-            """.formatted(eventId, version, userId, addedFields);
-        return kafka.send(SOURCE.topic(), Long.toString(userId), payload)
+            """.formatted(eventId, version, userId);
+        return sendRecord(Long.toString(userId), payload);
+    }
+
+    private long sendRecord(String key, String payload) throws Exception {
+        return kafka.send(SOURCE.topic(), key, payload)
             .get(10, TimeUnit.SECONDS)
             .getRecordMetadata()
             .offset();

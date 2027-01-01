@@ -11,6 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class MemberProfileCreationService {
 
+    private static final String INITIAL_ACCOUNT_STATUS = "ACTIVE";
+
     private final MemberProfileCreationRepository profiles;
     private final Long defaultProfileImageId;
 
@@ -27,8 +29,11 @@ public class MemberProfileCreationService {
 
     @Transactional
     public void createProfile(long eventId, long userId, String nickname) {
+        if (nickname == null || nickname.isBlank() || nickname.length() < 2 || nickname.length() > 20) {
+            throw new IllegalArgumentException("회원 프로필 닉네임은 공백이 아닌 2~20자여야 합니다.");
+        }
         if (profiles.recordEventIfAbsent(eventId) == 1) {
-            profiles.insertProfileIfAbsent(userId, nickname, defaultProfileImageId);
+            profiles.insertProfileIfAbsent(userId, nickname, defaultProfileImageId, INITIAL_ACCOUNT_STATUS);
         }
     }
 }
