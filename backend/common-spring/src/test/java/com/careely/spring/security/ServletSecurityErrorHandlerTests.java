@@ -1,6 +1,7 @@
 package com.careely.spring.security;
 
-import com.careely.spring.trace.RequestIdFilter;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.JOSEException;
@@ -8,16 +9,17 @@ import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.core.Ordered;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.config.Customizer;
@@ -50,6 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(classes = ServletSecurityErrorHandlerTests.TestApplication.class)
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class ServletSecurityErrorHandlerTests {
 
     private static final KeyPair SIGNING_KEYS = generateSigningKeys();
@@ -62,14 +65,17 @@ class ServletSecurityErrorHandlerTests {
     }
 
     @Test
-    void returnsCommonResponseForUnauthenticatedRequest() throws Exception {
-        mvc.perform(get("/protected").header("X-Request-ID", "careely-test-401"))
+    void returnsCommonResponseForUnauthenticatedRequest(CapturedOutput output) throws Exception {
+        mvc.perform(get("/protected?token=not-for-http-logs").header("X-Request-ID", "careely-test-401"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string("X-Request-ID", "careely-test-401"))
                 .andExpect(header().string("WWW-Authenticate", startsWith("Bearer")))
                 .andExpect(jsonPath("$.resultCode").value("ERROR"))
                 .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"))
                 .andExpect(jsonPath("$.message").value("로그인이 필요합니다."));
+
+        assertTrue(output.getOut().contains("requestId=careely-test-401 method=GET path=/protected status=401 elapsedMs="));
+        assertFalse(output.getOut().contains("not-for-http-logs"));
     }
 
     @Test
@@ -134,12 +140,14 @@ class ServletSecurityErrorHandlerTests {
 
     @Test
     @WithMockUser(roles = "USER")
-    void returnsCommonResponseForInsufficientRole() throws Exception {
-        mvc.perform(get("/admin"))
+    void returnsCommonResponseForInsufficientRole(CapturedOutput output) throws Exception {
+        mvc.perform(get("/admin").header("X-Request-ID", "careely-test-403"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.resultCode").value("ERROR"))
                 .andExpect(jsonPath("$.errCode").value("FORBIDDEN"))
                 .andExpect(jsonPath("$.message").value("접근 권한이 없습니다."));
+
+        assertTrue(output.getOut().contains("requestId=careely-test-403 method=GET path=/admin status=403 elapsedMs="));
     }
 
     /**
@@ -164,12 +172,6 @@ class ServletSecurityErrorHandlerTests {
             return NimbusJwtDecoder.withPublicKey((RSAPublicKey) SIGNING_KEYS.getPublic()).build();
         }
 
-        @Bean
-        FilterRegistrationBean<RequestIdFilter> requestIdFilterRegistration() {
-            var registration = new FilterRegistrationBean<>(new RequestIdFilter());
-            registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
-            return registration;
-        }
 
         @Bean
         SecurityFilterChain securityFilterChain(

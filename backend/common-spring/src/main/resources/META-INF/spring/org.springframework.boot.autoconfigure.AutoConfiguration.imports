@@ -1,3 +1,4 @@
 com.careely.spring.config.ApiExceptionAutoConfiguration
 com.careely.spring.config.ServletSecurityResponseAutoConfiguration
 com.careely.spring.config.ValidationMessageAutoConfiguration
+com.careely.spring.config.HttpRequestLoggingAutoConfiguration
