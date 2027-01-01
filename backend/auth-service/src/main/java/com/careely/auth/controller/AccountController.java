@@ -7,7 +7,7 @@ import com.careely.auth.dto.response.RegisterResponse;
 import com.careely.auth.dto.response.mapper.AccountResponseMapper;
 import com.careely.auth.service.AuthAccountService;
 import com.careely.auth.token.AuthenticatedAccountJwt;
-import com.careely.spring.dto.response.ApiResponse;
+import com.careely.spring.dto.response.Response;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -31,18 +31,17 @@ public class AccountController implements AccountApi {
 
     @Override
     @GetMapping("/me")
-    public ResponseEntity<ApiResponse<CurrentAccountResponse>> getCurrentAccount(
+    public ResponseEntity<Response<CurrentAccountResponse>> getCurrentAccount(
         @CurrentSecurityContext(expression = "authentication.token", errorOnInvalidType = true)
         AuthenticatedAccountJwt account
     ) {
-        return ResponseEntity.ok(
-                ApiResponse.success("계정 정보를 조회했습니다.", AccountResponseMapper.toCurrentAccountResponse(account)));
+        return Response.ok("계정 정보를 조회했습니다.", AccountResponseMapper.toCurrentAccountResponse(account));
     }
 
     @Override
     @PostMapping(value = "/register", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ApiResponse<RegisterResponse>> registerAccount(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<Response<RegisterResponse>> registerAccount(@Valid @RequestBody RegisterRequest request) {
         var response = AccountResponseMapper.toRegisterResponse(accounts.registerAccount(request.toCommand()));
-        return ResponseEntity.accepted().body(ApiResponse.success("인증 계정을 생성했습니다. 프로필 생성은 대기 중입니다.", response));
+        return Response.accepted("인증 계정을 생성했습니다. 프로필 생성은 대기 중입니다.", response);
     }
 }

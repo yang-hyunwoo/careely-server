@@ -4,6 +4,7 @@ import com.careely.community.dto.request.QuestionPostDraftRequest;
 import com.careely.community.dto.response.QuestionPostResponse;
 import com.careely.community.dto.response.QuestionPostSummaryResponse;
 import io.swagger.v3.oas.annotations.Parameter;
+import com.careely.spring.dto.response.Response;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -29,7 +30,7 @@ public interface QuestionPostApi {
     @ApiResponse(responseCode = "400", description = "잘못된 요청")
     @ApiResponse(responseCode = "401", description = "인증 필요")
     @ApiResponse(responseCode = "403", description = "권한 부족")
-    ResponseEntity<com.careely.spring.dto.response.ApiResponse<QuestionPostResponse>> createQuestionPost(
+    ResponseEntity<Response<QuestionPostResponse>> createQuestionPost(
         @Parameter(hidden = true) Jwt jwt,
         @Valid QuestionPostDraftRequest request
     );
@@ -37,7 +38,7 @@ public interface QuestionPostApi {
     @Operation(summary = "공개 질문 게시글 목록 조회")
     @ApiResponse(responseCode = "200", description = "조회 성공", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "잘못된 요청")
-    ResponseEntity<com.careely.spring.dto.response.ApiResponse<List<QuestionPostSummaryResponse>>> listQuestionPosts(
+    ResponseEntity<Response<List<QuestionPostSummaryResponse>>> listQuestionPosts(
         @Size(max = 40) String category,
         @Min(0) @Max(10_000) int page,
         @Min(1) @Max(100) int size
@@ -47,7 +48,7 @@ public interface QuestionPostApi {
     @ApiResponse(responseCode = "200", description = "조회 성공", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "400", description = "잘못된 요청")
     @ApiResponse(responseCode = "404", description = "게시글 없음")
-    ResponseEntity<com.careely.spring.dto.response.ApiResponse<QuestionPostResponse>> getQuestionPost(@Positive Long id);
+    ResponseEntity<Response<QuestionPostResponse>> getQuestionPost(@Positive Long id);
 
     @Operation(summary = "작성자의 질문 게시글 초안 수정", security = @SecurityRequirement(name = "bearerAuth"))
     @ApiResponse(responseCode = "204", description = "처리 성공")

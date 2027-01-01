@@ -1,6 +1,6 @@
 package com.careely.spring.security;
 
-import com.careely.spring.dto.response.ApiResponse;
+import com.careely.spring.dto.response.Response;
 import com.careely.spring.error.enums.CommonApiErrorCode;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -54,6 +54,6 @@ public final class ServletSecurityErrorHandler implements AuthenticationEntryPoi
         response.setStatus(errorCode.httpStatus());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
-        objectMapper.writeValue(response.getOutputStream(), ApiResponse.error(errorCode, null));
+        objectMapper.writeValue(response.getOutputStream(), Response.errorBody(response.getStatus(), errorCode, null));
     }
 }

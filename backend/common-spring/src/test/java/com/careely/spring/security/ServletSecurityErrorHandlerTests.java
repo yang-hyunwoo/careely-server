@@ -68,7 +68,7 @@ class ServletSecurityErrorHandlerTests {
                 .andExpect(header().string("X-Request-ID", "careely-test-401"))
                 .andExpect(header().string("WWW-Authenticate", startsWith("Bearer")))
                 .andExpect(jsonPath("$.resultCode").value("ERROR"))
-                .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"))
                 .andExpect(jsonPath("$.message").value("로그인이 필요합니다."));
     }
 
@@ -79,6 +79,7 @@ class ServletSecurityErrorHandlerTests {
         mvc.perform(get("/protected").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer error=\"invalid_token\"")))
+                .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"))
                 .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
     }
 
@@ -95,6 +96,7 @@ class ServletSecurityErrorHandlerTests {
         mvc.perform(get("/method-admin"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer")))
+                .andExpect(jsonPath("$.errCode").value("UNAUTHORIZED"))
                 .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"));
     }
 
@@ -103,6 +105,7 @@ class ServletSecurityErrorHandlerTests {
     void returnsForbiddenWhenMethodRequiresRoleAndAuthenticatedUserLacksIt() throws Exception {
         mvc.perform(get("/method-admin"))
                 .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errCode").value("FORBIDDEN"))
                 .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
     }
 
@@ -135,7 +138,7 @@ class ServletSecurityErrorHandlerTests {
         mvc.perform(get("/admin"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.resultCode").value("ERROR"))
-                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"))
+                .andExpect(jsonPath("$.errCode").value("FORBIDDEN"))
                 .andExpect(jsonPath("$.message").value("접근 권한이 없습니다."));
     }
 

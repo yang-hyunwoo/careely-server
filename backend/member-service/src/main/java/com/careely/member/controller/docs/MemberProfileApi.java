@@ -1,7 +1,7 @@
 package com.careely.member.controller.docs;
 
 import com.careely.member.dto.response.MemberProfileReadinessResponse;
-import com.careely.spring.dto.response.ApiResponse;
+import com.careely.spring.dto.response.Response;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -22,7 +22,7 @@ public interface MemberProfileApi {
             description = "프로필 준비 상태"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Access JWT 인증 실패")
     })
-    ResponseEntity<ApiResponse<MemberProfileReadinessResponse>> getProfileReadiness(
+    ResponseEntity<Response<MemberProfileReadinessResponse>> getProfileReadiness(
         @Parameter(hidden = true) JwtAuthenticationToken authentication
     );
 }

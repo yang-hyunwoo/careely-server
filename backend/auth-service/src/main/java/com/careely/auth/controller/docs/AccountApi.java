@@ -4,7 +4,7 @@ import com.careely.auth.dto.request.RegisterRequest;
 import com.careely.auth.dto.response.CurrentAccountResponse;
 import com.careely.auth.dto.response.RegisterResponse;
 import com.careely.auth.token.AuthenticatedAccountJwt;
-import com.careely.spring.dto.response.ApiResponse;
+import com.careely.spring.dto.response.Response;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -25,7 +25,7 @@ public interface AccountApi {
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
                 description = "Access JWT 누락·만료 또는 현재 계정의 인증 상태와 불일치")
     })
-    ResponseEntity<ApiResponse<CurrentAccountResponse>> getCurrentAccount(
+    ResponseEntity<Response<CurrentAccountResponse>> getCurrentAccount(
         @Parameter(hidden = true) AuthenticatedAccountJwt account
     );
 
@@ -37,5 +37,5 @@ public interface AccountApi {
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "이메일 또는 닉네임 중복"),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "필수 동의 버전 미설정")
     })
-    ResponseEntity<ApiResponse<RegisterResponse>> registerAccount(RegisterRequest request);
+    ResponseEntity<Response<RegisterResponse>> registerAccount(RegisterRequest request);
 }

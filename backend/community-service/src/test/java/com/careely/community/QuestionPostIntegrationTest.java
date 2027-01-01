@@ -24,6 +24,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import tools.jackson.databind.ObjectMapper;
 
+import static org.hamcrest.Matchers.endsWith;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -94,6 +95,10 @@ class QuestionPostIntegrationTest {
         String response = mvc.perform(post(postsPath).with(actor(10L, "USER"))
                 .contentType("application/json").content(content))
             .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.httpCode").value(201))
+            .andExpect(jsonPath("$.errCode").doesNotExist())
+            .andExpect(jsonPath("$.errCodeMsg").doesNotExist())
+            .andExpect(jsonPath("$.timestamp").value(endsWith("Z")))
             .andExpect(jsonPath("$.data.status").value("DRAFT"))
             .andExpect(jsonPath("$.data.sourceTurnId").doesNotExist())
             .andReturn().getResponse().getContentAsString();
@@ -108,13 +113,21 @@ class QuestionPostIntegrationTest {
         mvc.perform(post(postsPath + "/{id}/publish", id).with(actor(10L, "USER")))
             .andExpect(status().isNoContent());
         mvc.perform(post(postsPath + "/{id}/publish", id).with(actor(10L, "USER")))
-            .andExpect(status().isConflict());
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.httpCode").value(409))
+            .andExpect(jsonPath("$.errCode").value("QUESTION_POST_STATE_CONFLICT"))
+            .andExpect(jsonPath("$.errCodeMsg").value("현재 게시글 상태 또는 내용으로 요청을 처리할 수 없습니다."))
+            .andExpect(jsonPath("$.timestamp").value(endsWith("Z")));
         mvc.perform(get(postsPath + "/{id}", id))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
         mvc.perform(put(postsPath + "/{id}", id).with(actor(10L, "USER"))
                 .contentType("application/json").content(content))
-            .andExpect(status().isConflict());
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.httpCode").value(409))
+            .andExpect(jsonPath("$.errCode").value("QUESTION_POST_STATE_CONFLICT"))
+            .andExpect(jsonPath("$.errCodeMsg").value("현재 게시글 상태 또는 내용으로 요청을 처리할 수 없습니다."))
+            .andExpect(jsonPath("$.timestamp").value(endsWith("Z")));
         mvc.perform(get(postsPath).param("category", "BACKEND"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data[0].preview").value("인덱스란 무엇인가요?"));
@@ -124,7 +137,9 @@ class QuestionPostIntegrationTest {
         auth.expect(requestTo("http://auth.test/api/auth/me"))
             .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer access-30"))
             .andRespond(withSuccess("""
-                {"resultCode":"SUCCESS","data":{"accountId":30,"email":"admin@example.com","role":"ADMIN"}}
+                {"resultCode":"SUCCESS","httpCode":200,"message":"내 계정을 조회했습니다.",
+                 "errCode":null,"errCodeMsg":null,"timestamp":"2026-12-31T00:00:00Z",
+                 "data":{"accountId":30,"email":"admin@example.com","role":"ADMIN"}}
                 """, MediaType.APPLICATION_JSON));
         mvc.perform(post(adminPostsPath + "/{id}/hide", id).with(actor(30L, "ADMIN")))
             .andExpect(status().isNoContent());
@@ -177,7 +192,7 @@ class QuestionPostIntegrationTest {
 
         mvc.perform(post(adminPostsPath + "/{id}/hide", id).with(actor(31L, "ADMIN")))
             .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+            .andExpect(jsonPath("$.errCode").value("FORBIDDEN"));
 
         auth.verify();
         assertPostIsPublished(id);
@@ -196,7 +211,7 @@ class QuestionPostIntegrationTest {
 
         mvc.perform(post(adminPostsPath + "/{id}/hide", id).with(actor(32L, "ADMIN")))
             .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.errorCode").value("FORBIDDEN"));
+            .andExpect(jsonPath("$.errCode").value("FORBIDDEN"));
 
         auth.verify();
         assertPostIsPublished(id);
@@ -214,7 +229,7 @@ class QuestionPostIntegrationTest {
 
         mvc.perform(post(adminPostsPath + "/{id}/hide", id).with(actor(33L, "ADMIN")))
             .andExpect(status().isServiceUnavailable())
-            .andExpect(jsonPath("$.errorCode").value("AUTH_ACCOUNT_CHECK_UNAVAILABLE"));
+            .andExpect(jsonPath("$.errCode").value("AUTH_ACCOUNT_CHECK_UNAVAILABLE"));
 
         auth.verify();
         assertPostIsPublished(id);
@@ -227,6 +242,10 @@ class QuestionPostIntegrationTest {
                     {"title":"관리자 권한 확인","questionText":"질문 본문"}
                     """))
             .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.httpCode").value(201))
+            .andExpect(jsonPath("$.errCode").doesNotExist())
+            .andExpect(jsonPath("$.errCodeMsg").doesNotExist())
+            .andExpect(jsonPath("$.timestamp").value(endsWith("Z")))
             .andReturn().getResponse().getContentAsString();
         long id = json.readTree(response).path("data").path("id").asLong();
         mvc.perform(post(POSTS + "/{id}/publish", id).with(actor(10L, "USER")))

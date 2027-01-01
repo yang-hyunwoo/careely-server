@@ -1,6 +1,7 @@
 package com.careely.auth.controller;
 
 import com.careely.auth.controller.docs.InternalAdminApi;
+import com.careely.spring.dto.response.Response;
 import io.swagger.v3.oas.annotations.Hidden;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,6 +17,6 @@ public class InternalAdminController implements InternalAdminApi {
     @Override
     @GetMapping(PATH)
     public ResponseEntity<Void> verifyCurrentAdmin() {
-        return ResponseEntity.noContent().build();
+        return Response.noContent();
     }
 }

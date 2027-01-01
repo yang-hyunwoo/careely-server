@@ -148,9 +148,11 @@ public ResponseEntity<Response<Void>> password(
 - 서비스별 `controller.docs` 패키지에 기능 단위 `<Feature>Api` 인터페이스를 만들고 실제 Controller가 해당 인터페이스를 `implements`한다.
 - API 인터페이스에 `@Tag`, `@Operation`, `@ApiResponse`, 필요한 `@Parameter`, `@SecurityRequirement`를 선언한다. Controller에 같은 문서 어노테이션을 중복 작성하지 않는다.
 - 문서 인터페이스의 메서드 시그니처와 실제 Controller 구현을 일치시킨다.
+- 공통 JSON 응답은 `Response<T>`를 사용한다. Controller는 조회와 일반 성공에 `Response.ok`, 201 생성에 `Response.create`, 202 접수에 `Response.accepted`, 본문을 반환하는 변경·삭제에 `Response.update`·`Response.delete`, 204 무본문에 `Response.noContent`를 사용한다. 기존 상태 코드와 헤더는 보존한다.
+- 공통 응답의 `httpCode`는 실제 HTTP 상태와 일치시킨다. 오류 응답은 `errCode`와 `errCodeMsg`를 사용하고, `timestamp`는 UTC ISO 8601로 직렬화하는 `Instant`로 유지한다.
 - Controller의 여러 엔드포인트가 같은 URL 접두사를 공유하면 클래스 수준 `@RequestMapping`으로 묶고 메서드에는 상대 경로를 선언한다. 정리 시 기존 API URL과 Gateway 라우팅 계약을 유지한다.
 - 외부 업무 API의 버전 경로는 `/api/{서비스}/v1/...` 형식으로 구성한다. 기존 API에 버전 경로를 추가할 때는 기존 URL도 유지하고 같은 접근 제어와 응답 계약을 적용한다. 표준 공개 경로, 운영 경로, 내부 API는 각각의 기존 경로 규칙을 따른다.
-- Controller와 OpenAPI 문서 인터페이스의 HTTP 응답은 `ResponseEntity`로 반환한다. 공통 응답 본문은 `ResponseEntity<ApiResponse<T>>`, 본문이 없는 응답은 `ResponseEntity<Void>`를 사용한다. 표준에서 본문 형식을 정한 API는 해당 형식을 `ResponseEntity`로 감싼다. 기존 HTTP 상태 코드, 헤더와 본문 계약을 유지한다.
+- Controller와 OpenAPI 문서 인터페이스의 HTTP 응답은 `ResponseEntity`로 반환한다. 공통 응답 본문은 `ResponseEntity<Response<T>>`, 본문이 없는 응답은 `ResponseEntity<Void>`를 사용한다. 표준에서 본문 형식을 정한 API는 해당 형식을 `ResponseEntity`로 감싼다. 기존 HTTP 상태 코드, 헤더와 본문 계약을 유지한다.
 - 인증이 필요한 API에만 `bearerAuth`를 표시한다. 토큰에서 얻는 사용자 ID, Principal 등 클라이언트가 보내지 않는 값은 문서에서 숨긴다.
 - 요약, 설명, 응답 코드 및 요청·응답 스키마는 실제 동작과 일치시킨다. repInn 예시의 정책·문구·오류 코드를 복사하지 않고 Careely 설계와 구현을 기준으로 작성한다.
 - API 요청·응답 DTO는 클래스와 노출되는 모든 필드에 `@Schema`를 선언한다.

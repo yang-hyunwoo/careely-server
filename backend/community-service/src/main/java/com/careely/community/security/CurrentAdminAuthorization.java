@@ -1,10 +1,8 @@
 package com.careely.community.security;
 
-import com.careely.spring.dto.response.ApiResponse;
 import com.careely.spring.error.enums.CommonApiErrorCode;
 import com.careely.spring.exception.ApiException;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -25,13 +23,13 @@ public class CurrentAdminAuthorization {
 
     public void requireActiveAdmin(Jwt jwt) {
         long accountId = Long.parseLong(jwt.getSubject());
-        ApiResponse<CurrentAccount> response;
+        CurrentAccountResponse response;
         try {
             response = authAccountClient.get()
                     .uri("/api/auth/me")
                     .headers(headers -> headers.setBearerAuth(jwt.getTokenValue()))
                     .retrieve()
-                    .body(new ParameterizedTypeReference<ApiResponse<CurrentAccount>>() { });
+                    .body(CurrentAccountResponse.class);
         } catch (RestClientResponseException exception) {
             int status = exception.getStatusCode().value();
             if (status == 401 || status == 403) {
@@ -51,8 +49,15 @@ public class CurrentAdminAuthorization {
     }
 
     /**
- * Auth 응답에서 관리자 확인에 필요한 필드다.
- */
+     * Auth 성공 응답에서 계정 확인에 사용하는 필드만 읽는다.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record CurrentAccountResponse(String resultCode, CurrentAccount data) {
+    }
+
+    /**
+     * Auth 계정의 식별자와 역할이다.
+     */
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record CurrentAccount(long accountId, String role) {
     }

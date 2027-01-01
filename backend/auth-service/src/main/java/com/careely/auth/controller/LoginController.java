@@ -12,7 +12,7 @@ import com.careely.auth.dto.response.mapper.AccountResponseMapper;
 import com.careely.auth.service.AuthAccountService;
 import com.careely.auth.service.AuthRefreshService;
 import com.careely.auth.service.TokenPair;
-import com.careely.spring.dto.response.ApiResponse;
+import com.careely.spring.dto.response.Response;
 import jakarta.validation.Valid;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
@@ -58,38 +58,35 @@ public class LoginController implements LoginApi, RefreshApi {
 
     @Override
     @PostMapping(value = "/app/login", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ApiResponse<TokenResponse>> loginAppAccount(@Valid @RequestBody LoginRequest request) {
+    public ResponseEntity<Response<TokenResponse>> loginAppAccount(@Valid @RequestBody LoginRequest request) {
         var tokens = accounts.loginAccount(request.email(), request.password());
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(ApiResponse.success("로그인했습니다.", AccountResponseMapper.toAppTokenResponse(tokens)));
+        return Response.ok(noStoreHeaders(), "로그인했습니다.", AccountResponseMapper.toAppTokenResponse(tokens));
     }
 
     @Override
     @GetMapping("/csrf")
-    public ResponseEntity<ApiResponse<CsrfResponse>> getCsrfToken(CsrfToken token) {
+    public ResponseEntity<Response<CsrfResponse>> getCsrfToken(CsrfToken token) {
         var response = new CsrfResponse(token.getToken(), token.getHeaderName());
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(ApiResponse.success("CSRF 토큰을 발급했습니다.", response));
+        return Response.ok(noStoreHeaders(), "CSRF 토큰을 발급했습니다.", response);
     }
 
     @Override
     @PostMapping(value = "/web/login", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ApiResponse<WebTokenResponse>> loginWebAccount(@Valid @RequestBody LoginRequest request) {
+    public ResponseEntity<Response<WebTokenResponse>> loginWebAccount(@Valid @RequestBody LoginRequest request) {
         var tokens = accounts.loginAccount(request.email(), request.password());
         return webTokenResponse(tokens, "로그인했습니다.");
     }
 
     @Override
     @PostMapping(value = "/app/refresh", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ApiResponse<TokenResponse>> refreshAppTokens(@Valid @RequestBody RefreshRequest request) {
+    public ResponseEntity<Response<TokenResponse>> refreshAppTokens(@Valid @RequestBody RefreshRequest request) {
         var tokens = refresh.refreshTokens(request.refreshToken());
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(ApiResponse.success("토큰을 재발급했습니다.", AccountResponseMapper.toAppTokenResponse(tokens)));
+        return Response.ok(noStoreHeaders(), "토큰을 재발급했습니다.", AccountResponseMapper.toAppTokenResponse(tokens));
     }
 
     @Override
     @PostMapping("/web/refresh")
-    public ResponseEntity<ApiResponse<WebTokenResponse>> refreshWebTokens(
+    public ResponseEntity<Response<WebTokenResponse>> refreshWebTokens(
             @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken,
             @CookieValue(name = SECURE_REFRESH_COOKIE, required = false) String secureRefreshToken
     ) {
@@ -97,7 +94,7 @@ public class LoginController implements LoginApi, RefreshApi {
         return webTokenResponse(tokens, "토큰을 재발급했습니다.");
     }
 
-    private ResponseEntity<ApiResponse<WebTokenResponse>> webTokenResponse(TokenPair tokens, String message) {
+    private ResponseEntity<Response<WebTokenResponse>> webTokenResponse(TokenPair tokens, String message) {
         String cookieName = production ? SECURE_REFRESH_COOKIE : REFRESH_COOKIE;
         var cookie = ResponseCookie.from(cookieName, tokens.refreshToken())
                 .httpOnly(true)
@@ -106,8 +103,14 @@ public class LoginController implements LoginApi, RefreshApi {
                 .path("/")
                 .maxAge(jwtProperties.refreshTtl())
                 .build();
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .header(HttpHeaders.SET_COOKIE, cookie.toString())
-                .body(ApiResponse.success(message, AccountResponseMapper.toWebTokenResponse(tokens)));
+        HttpHeaders headers = noStoreHeaders();
+        headers.add(HttpHeaders.SET_COOKIE, cookie.toString());
+        return Response.ok(headers, message, AccountResponseMapper.toWebTokenResponse(tokens));
+    }
+
+    private HttpHeaders noStoreHeaders() {
+        var headers = new HttpHeaders();
+        headers.setCacheControl(CacheControl.noStore());
+        return headers;
     }
 }

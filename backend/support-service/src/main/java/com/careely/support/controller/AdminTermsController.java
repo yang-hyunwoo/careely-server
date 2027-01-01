@@ -1,9 +1,8 @@
 package com.careely.support.controller;
 
 import com.careely.jpa.pagination.PageRequests;
-import com.careely.spring.dto.response.ApiResponse;
+import com.careely.spring.dto.response.Response;
 import com.careely.spring.error.enums.CommonApiErrorCode;
-import com.careely.spring.exception.ApiException;
 import com.careely.support.controller.docs.AdminTermsApi;
 import com.careely.support.domain.TermVersion;
 import com.careely.support.dto.request.TermRegistrationRequest;
@@ -15,7 +14,6 @@ import com.careely.support.service.TermRegistrationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -42,7 +40,7 @@ public class AdminTermsController implements AdminTermsApi {
 
     @Override
     @GetMapping
-    public ResponseEntity<ApiResponse<TermListResponse>> listTerms(
+    public ResponseEntity<Response<TermListResponse>> listTerms(
         @AuthenticationPrincipal Jwt jwt,
         @RequestParam(name = "page", defaultValue = "0") int page,
         @RequestParam(name = "size", defaultValue = "20") int size
@@ -55,43 +53,42 @@ public class AdminTermsController implements AdminTermsApi {
                         TermVersion.formatVersion(version.getVersionNumber()), version.getEffectiveDate(),
                         version.getStatus(), version.getCreatedAt()))
                 .toList();
-        return ResponseEntity.ok(ApiResponse.success("약관 목록을 조회했습니다.",
-                new TermListResponse(items, page, size, versions.getTotalElements(), versions.hasNext())));
+        return Response.ok("약관 목록을 조회했습니다.",
+                new TermListResponse(items, page, size, versions.getTotalElements(), versions.hasNext()));
     }
 
     @Override
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ApiResponse<TermRegistrationResponse>> registerTerms(
+    public ResponseEntity<Response<TermRegistrationResponse>> registerTerms(
         @AuthenticationPrincipal Jwt jwt,
         @Valid @RequestBody TermRegistrationRequest request
     ) {
         if (request.publish() && request.bodyHtml().isBlank()) {
-            throw new ApiException(CommonApiErrorCode.INVALID_REQUEST);
+            return Response.error(CommonApiErrorCode.INVALID_REQUEST, null);
         }
         Long administratorId = administrators.requireActiveAdmin(jwt);
         TermVersion version = registrations.registerTerms(request.documentType(), request.bodyHtml(),
                 request.effectiveDate(), request.publish(), administratorId);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("약관 버전을 등록했습니다.", toResponse(version)));
+        return Response.create("약관 버전을 등록했습니다.", toResponse(version));
     }
 
     @Override
     @PostMapping("/{id}/publish")
-    public ResponseEntity<ApiResponse<TermRegistrationResponse>> publishDraft(
+    public ResponseEntity<Response<TermRegistrationResponse>> publishDraft(
         @AuthenticationPrincipal Jwt jwt,
         @PathVariable("id") Long id
     ) {
         if (id <= 0) {
-            throw new ApiException(CommonApiErrorCode.INVALID_REQUEST);
+            return Response.error(CommonApiErrorCode.INVALID_REQUEST, null);
         }
         administrators.requireActiveAdmin(jwt);
         TermVersion version = registrations.publishDraft(id);
-        return ResponseEntity.ok(ApiResponse.success("약관 초안을 게시했습니다.", toResponse(version)));
+        return Response.update("약관 초안을 게시했습니다.", toResponse(version));
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    ResponseEntity<ApiResponse<Void>> handleInvalidParameterType() {
-        return ResponseEntity.badRequest().body(ApiResponse.error(CommonApiErrorCode.INVALID_REQUEST, null));
+    ResponseEntity<Response<Void>> handleInvalidParameterType() {
+        return Response.error(CommonApiErrorCode.INVALID_REQUEST, null);
     }
 
     private TermRegistrationResponse toResponse(TermVersion version) {
