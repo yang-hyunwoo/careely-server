@@ -2,6 +2,7 @@ package com.careely.support.service;
 
 import com.careely.spring.error.enums.CommonApiErrorCode;
 import com.careely.spring.exception.ApiException;
+import com.careely.support.domain.TermPublicationException;
 import com.careely.support.domain.TermVersion;
 import com.careely.support.domain.enums.TermDocumentType;
 import com.careely.support.domain.enums.TermStatus;
@@ -55,13 +56,6 @@ public class TermRegistrationService {
 
         TermVersion draft = versions.findById(id)
                 .orElseThrow(() -> new ApiException(CommonApiErrorCode.NOT_FOUND));
-        if (draft.getStatus() != TermStatus.DRAFT) {
-            throw new ApiException(TermPublicationErrorCode.TERM_VERSION_NOT_DRAFT);
-        }
-        if (!draft.hasBody()) {
-            throw new ApiException(CommonApiErrorCode.INVALID_REQUEST);
-        }
-
         replacePublication(draft, Instant.now());
         return draft;
     }
@@ -72,6 +66,15 @@ public class TermRegistrationService {
     }
 
     private void replacePublication(TermVersion version, Instant now) {
+        try {
+            version.requirePublishable();
+        } catch (TermPublicationException exception) {
+            throw switch (exception.reason()) {
+                case NOT_DRAFT -> new ApiException(TermPublicationErrorCode.TERM_VERSION_NOT_DRAFT);
+                case EMPTY_BODY -> new ApiException(CommonApiErrorCode.INVALID_REQUEST);
+            };
+        }
+
         versions.findByDocumentTypeAndStatus(version.getDocumentType(), TermStatus.PUBLISHED).ifPresent(current -> {
             current.expire(now);
             versions.flush();
