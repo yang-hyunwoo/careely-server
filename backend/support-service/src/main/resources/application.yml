@@ -3,6 +3,10 @@ spring:
     import: 'optional:file:./.env[.properties]'
   application:
     name: support-service
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 26MB
   datasource:
     url: ${SUPPORT_DB_URL:jdbc:postgresql://127.0.0.1:5438/careely_support}
     username: ${SUPPORT_DB_USERNAME:careely}
@@ -21,6 +25,9 @@ scalar:
 careely:
   support:
     auth-base-url: ${AUTH_SERVICE_URL:http://localhost:8081}
+    images:
+      allowed-content-types: ${SUPPORT_IMAGE_ALLOWED_CONTENT_TYPES:image/jpeg,image/png,image/webp}
+      private-url-ttl-minutes: ${SUPPORT_IMAGE_PRIVATE_URL_TTL_MINUTES:10}
     internal-service-token: ${INTERNAL_SERVICE_TOKEN}
     jwt:
       jwks-uri: ${SUPPORT_JWT_JWKS_URI:http://localhost:8081/api/auth/.well-known/jwks.json}
