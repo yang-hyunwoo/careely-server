@@ -149,6 +149,7 @@ Auth에서 `AUTH_JWT_ISSUER` 또는 `AUTH_JWT_ACCESS_AUDIENCE`를 변경했다�
 저장한 초안은 관리자 Access JWT로 `POST /api/support/v1/admin/terms/{id}/publish`를 호출해 게시합니다.
 요청 본문은 필요 없으며, `id`는 등록 응답의 약관 버전 ID입니다. 초안의 버전과 시행일을 유지하고
 같은 문서 종류의 기존 게시본을 만료합니다. 이미 게시했거나 만료된 버전은 `409`를 반환합니다.
+현재 게시 중인 버전보다 낮은 초안을 게시하려고 하면 `409 TERM_VERSION_BEHIND_CURRENT`를 반환합니다.
 
 활성 관리자는 `POST /api/support/v1/admin/terms/{id}/discard`로 초안을 폐기할 수 있습니다.
 본문 없이 호출하며, 응답은 기존 ID·버전과 `DISCARDED` 상태를 반환합니다. 게시 중·만료·이미 폐기된

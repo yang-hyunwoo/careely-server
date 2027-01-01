@@ -104,6 +104,12 @@ public class TermVersion {
         this.status = TermStatus.DISCARDED;
     }
 
+    public void requireNotOlderThanCurrent(TermVersion current) {
+        if (versionNumber < current.versionNumber) {
+            throw new DomainException(TermError.PUBLISH_VERSION_BEHIND_CURRENT);
+        }
+    }
+
     public void reviseDraftBody(String bodyHtml) {
         requireDraft(TermError.EDIT_REQUIRES_DRAFT);
         this.bodyHtml = Objects.requireNonNull(bodyHtml, "bodyHtml");

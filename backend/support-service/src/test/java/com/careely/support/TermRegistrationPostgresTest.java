@@ -159,22 +159,19 @@ class TermRegistrationPostgresTest {
         assertThat(privacy.getVersion()).isEqualTo("v1.0");
         assertThat(statusOf(initial)).isEqualTo(TermStatus.PUBLISHED);
 
-        TermVersion replacement = register(TermDocumentType.TERMS, true);
-
-        assertThat(replacement.getVersion()).isEqualTo("v1.2");
-        assertThat(statusOf(initial)).isEqualTo(TermStatus.EXPIRED);
-        assertThat(statusOf(draft)).isEqualTo(TermStatus.DRAFT);
-        assertThat(statusOf(privacy)).isEqualTo(TermStatus.PUBLISHED);
-        assertThat(statusOf(replacement)).isEqualTo(TermStatus.PUBLISHED);
-
         TermVersion promoted = registrations.publishDraft(draft.getId());
 
         assertThat(promoted.getId()).isEqualTo(draft.getId());
         assertThat(promoted.getVersion()).isEqualTo("v1.1");
         assertThat(promoted.getEffectiveDate()).isEqualTo(EFFECTIVE_DATE);
         assertThat(statusOf(draft)).isEqualTo(TermStatus.PUBLISHED);
-        assertThat(statusOf(replacement)).isEqualTo(TermStatus.EXPIRED);
+        assertThat(statusOf(initial)).isEqualTo(TermStatus.EXPIRED);
         assertThat(statusOf(privacy)).isEqualTo(TermStatus.PUBLISHED);
+
+        TermVersion replacement = register(TermDocumentType.TERMS, true);
+        assertThat(replacement.getVersion()).isEqualTo("v1.2");
+        assertThat(statusOf(draft)).isEqualTo(TermStatus.EXPIRED);
+        assertThat(statusOf(replacement)).isEqualTo(TermStatus.PUBLISHED);
 
         assertThatThrownBy(() -> registrations.publishDraft(draft.getId()))
                 .isInstanceOfSatisfying(DomainException.class,
@@ -191,21 +188,21 @@ class TermRegistrationPostgresTest {
         assertThatThrownBy(() -> registrations.publishDraft(blankDraft.getId()))
                 .isInstanceOfSatisfying(DomainException.class,
                         error -> assertThat(error.reason()).isEqualTo(TermError.PUBLISH_REQUIRES_BODY));
-        assertThat(statusOf(draft)).isEqualTo(TermStatus.PUBLISHED);
+        assertThat(statusOf(replacement)).isEqualTo(TermStatus.PUBLISHED);
         assertThat(statusOf(blankDraft)).isEqualTo(TermStatus.DRAFT);
 
         var latest = queries.listTerms(PageRequest.of(0, 2), null, null, null);
         assertThat(latest.getContent()).extracting(version -> version.getId())
                 .containsExactly(blankDraft.getId(), replacement.getId());
         assertThat(latest.getContent()).extracting(version -> version.getStatus())
-                .containsExactly(TermStatus.DRAFT, TermStatus.EXPIRED);
+                .containsExactly(TermStatus.DRAFT, TermStatus.PUBLISHED);
         assertThat(latest.hasNext()).isTrue();
         assertThat(queries.listTerms(PageRequest.of(1, 2), null, null, null).getContent()).hasSize(2);
 
         var expiredTerms = queries.listTerms(PageRequest.of(0, 1), "서비스 이용", TermDocumentType.TERMS,
                 TermStatus.EXPIRED);
         assertThat(expiredTerms.getContent()).extracting(version -> version.getId())
-                .containsExactly(replacement.getId());
+                .containsExactly(draft.getId());
         assertThat(expiredTerms.getTotalElements()).isEqualTo(2);
         assertThat(expiredTerms.hasNext()).isTrue();
         var lastExpired = queries.listTerms(PageRequest.of(1, 1), "서비스 이용", TermDocumentType.TERMS,
@@ -216,12 +213,12 @@ class TermRegistrationPostgresTest {
         assertThat(lastExpired.hasNext()).isFalse();
 
         var matchedVersion = queries.listTerms(PageRequest.of(0, 1), " V1.1 ", TermDocumentType.TERMS,
-                TermStatus.PUBLISHED);
+                TermStatus.EXPIRED);
         assertThat(matchedVersion.getContent()).extracting(version -> version.getId()).containsExactly(draft.getId());
         assertThat(matchedVersion.getTotalElements()).isEqualTo(1);
         assertThat(queries.listTerms(PageRequest.of(0, 20), "v1.%", null, null)).isEmpty();
 
-        assertSanitizedPublication(draft);
+        assertSanitizedPublication(replacement);
     }
 
     @Test
@@ -344,6 +341,33 @@ class TermRegistrationPostgresTest {
         } catch (DomainException error) {
             return error.reason();
         }
+    }
+
+    @Test
+    void rejectsPublishingOlderDraftAcrossMajorVersionsWithoutChangingPublication() {
+        var type = TermDocumentType.TERMS;
+        var oldDraft = versions.save(new TermVersion(type, 89, "<p>이전 초안</p>", EFFECTIVE_DATE, 1L, Instant.now()));
+        var current = register(type, true);
+        assertThat(oldDraft.getVersion()).isEqualTo("v9.9");
+        assertThat(current.getVersion()).isEqualTo("v10.0");
+
+        registrations.updateDraft(oldDraft.getId(), "<p>수정한 초안</p>", EFFECTIVE_DATE);
+        assertThatThrownBy(() -> registrations.publishDraft(oldDraft.getId()))
+                .isInstanceOfSatisfying(DomainException.class,
+                        error -> assertThat(error.reason()).isEqualTo(TermError.PUBLISH_VERSION_BEHIND_CURRENT));
+        assertThat(queries.getTerm(oldDraft.getId()).getBodyHtml()).isEqualTo("<p>수정한 초안</p>");
+        assertThat(statusOf(oldDraft)).isEqualTo(TermStatus.DRAFT);
+        assertThat(queries.getPublishedTerm(type).getId()).isEqualTo(current.getId());
+
+        var otherType = registrations.publishDraft(register(TermDocumentType.PRIVACY_POLICY, false).getId());
+        assertThat(otherType.getStatus()).isEqualTo(TermStatus.PUBLISHED);
+        assertThat(statusOf(current)).isEqualTo(TermStatus.PUBLISHED);
+
+        var newerDraft = register(type, false);
+        var published = registrations.publishDraft(newerDraft.getId());
+        assertThat(published.getVersion()).isEqualTo("v10.1");
+        assertThat(published.getStatus()).isEqualTo(TermStatus.PUBLISHED);
+        assertThat(statusOf(current)).isEqualTo(TermStatus.EXPIRED);
     }
 
     private void assertSanitizedPublication(TermVersion published) {

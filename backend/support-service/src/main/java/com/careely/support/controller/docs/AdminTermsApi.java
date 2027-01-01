@@ -89,7 +89,8 @@ public interface AdminTermsApi {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "현재 활성 관리자 계정 필요")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "관리자 권한 확인 불가")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "존재하지 않는 약관 버전")
-    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "게시 전 초안이 아닌 버전")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+        description = "게시 전 초안이 아니거나 현재 게시 중인 버전보다 낮은 버전")
     ResponseEntity<Response<TermRegistrationResponse>> publishDraft(
         @Parameter(hidden = true) Jwt jwt,
         @Parameter(description = "게시할 초안의 양수 약관 버전 ID", example = "1") Long id

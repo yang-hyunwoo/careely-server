@@ -20,6 +20,7 @@ public class TermDomainExceptionMapper implements DomainExceptionMapper {
         return Optional.of(switch (reason) {
             case PUBLISH_REQUIRES_DRAFT -> TermVersionErrorCode.TERM_VERSION_NOT_DRAFT;
             case PUBLISH_REQUIRES_BODY -> CommonApiErrorCode.INVALID_REQUEST;
+            case PUBLISH_VERSION_BEHIND_CURRENT -> TermVersionErrorCode.TERM_VERSION_BEHIND_CURRENT;
             case EDIT_REQUIRES_DRAFT -> TermVersionErrorCode.TERM_DRAFT_EDIT_CONFLICT;
             case DISCARD_REQUIRES_DRAFT -> TermVersionErrorCode.TERM_DRAFT_DISCARD_CONFLICT;
         });

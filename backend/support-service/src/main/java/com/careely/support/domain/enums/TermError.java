@@ -4,6 +4,7 @@ package com.careely.support.domain.enums;
 public enum TermError {
     PUBLISH_REQUIRES_DRAFT,
     PUBLISH_REQUIRES_BODY,
+    PUBLISH_VERSION_BEHIND_CURRENT,
     EDIT_REQUIRES_DRAFT,
     DISCARD_REQUIRES_DRAFT
 }

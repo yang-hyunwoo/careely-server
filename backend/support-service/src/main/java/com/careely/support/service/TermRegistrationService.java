@@ -98,6 +98,7 @@ public class TermRegistrationService {
     private void replacePublication(TermVersion version, Instant now) {
         version.requirePublishable();
         versions.findByDocumentTypeAndStatus(version.getDocumentType(), TermStatus.PUBLISHED).ifPresent(current -> {
+            version.requireNotOlderThanCurrent(current);
             current.expire(now);
             versions.flush();
         });
